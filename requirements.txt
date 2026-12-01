@@ -1,0 +1,11 @@
+torch>=2.4
+transformers>=4.45
+accelerate>=0.33
+bitsandbytes>=0.43
+datasets>=3.0
+pillow
+easyocr
+pandas
+numpy
+scipy
+matplotlib
