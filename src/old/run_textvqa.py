@@ -14,8 +14,8 @@ import json
 import time
 from pathlib import Path
 
-from src.prompts import CONDITIONS
-from src.vqa_metric import vqa_accuracy
+from src.old.prompts import CONDITIONS
+from src.old.vqa_metric import vqa_accuracy
 
 ROOT = Path(__file__).resolve().parents[1]
 SUBSET = ROOT / "data" / "textvqa_val_subset.jsonl"

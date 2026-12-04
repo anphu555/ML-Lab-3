@@ -9,3 +9,5 @@ pandas
 numpy
 scipy
 matplotlib
+sentencepiece>=0.1.99
+protobuf>=3.20
