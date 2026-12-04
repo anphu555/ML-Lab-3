@@ -42,23 +42,44 @@ def ocr_lines(image_path: Path, min_confidence: float = 0.3) -> list[dict]:
         if conf < min_confidence:
             continue
         xs, ys = [p[0] for p in box], [p[1] for p in box]
-        words.append({"text": text, "cx": sum(xs) / 4, "cy": sum(ys) / 4, "height": max(ys) - min(ys)})
-    # group words whose vertical centres are within half a word-height into one line
-    words.sort(key=lambda d: d["cy"])
-    lines, current = [], []
-    for wd in words:
-        if current and abs(wd["cy"] - current[-1]["cy"]) > 0.5 * max(wd["height"], 1):
-            lines.append(current)
-            current = []
-        current.append(wd)
-    if current:
-        lines.append(current)
+        words.append({"text": text, "x0": min(xs), "x1": max(xs), "y0": min(ys), "y1": max(ys)})
+    return group_words(words, w, h)
+
+
+def group_words(words: list[dict], w: int, h: int, gap_factor: float = 1.5) -> list[dict]:
+    """Group word boxes into text segments with a coarse position.
+
+    1. Rows: words whose vertical centres lie within half a word-height of the row.
+    2. Segments: a row is split wherever the horizontal gap between neighbouring words
+       exceeds gap_factor x word height, so text on objects side by side (e.g. three
+       bottles) stays separate instead of being glued into one line.
+    3. Order: top-to-bottom by row, left-to-right inside a row.
+    Each segment is tagged with the 3x3 cell of its own centre.
+    """
+    for d in words:
+        d["cx"], d["cy"] = (d["x0"] + d["x1"]) / 2, (d["y0"] + d["y1"]) / 2
+        d["height"] = max(d["y1"] - d["y0"], 1)
+    rows = []
+    for wd in sorted(words, key=lambda d: d["cy"]):
+        if rows:
+            row = rows[-1]
+            row_cy = sum(d["cy"] for d in row) / len(row)
+            if abs(wd["cy"] - row_cy) <= 0.5 * wd["height"]:
+                row.append(wd)
+                continue
+        rows.append([wd])
     out = []
-    for line in lines:
-        line.sort(key=lambda d: d["cx"])
-        cx = sum(d["cx"] for d in line) / len(line)
-        cy = sum(d["cy"] for d in line) / len(line)
-        out.append({"text": " ".join(d["text"] for d in line), "position": _position(cx, cy, w, h)})
+    for row in rows:
+        row.sort(key=lambda d: d["x0"])
+        segments = [[row[0]]]
+        for prev, cur in zip(row, row[1:]):
+            if cur["x0"] - prev["x1"] > gap_factor * max(prev["height"], cur["height"]):
+                segments.append([])
+            segments[-1].append(cur)
+        for seg in segments:
+            cx = (seg[0]["x0"] + seg[-1]["x1"]) / 2
+            cy = sum(d["cy"] for d in seg) / len(seg)
+            out.append({"text": " ".join(d["text"] for d in seg), "position": _position(cx, cy, w, h)})
     return out
 
 
