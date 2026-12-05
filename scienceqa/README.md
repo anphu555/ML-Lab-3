@@ -53,16 +53,24 @@ step 4 before starting the big run.
 
 ```bash
 %%bash
+set -e   # stop at the first error so the real message is easy to find
 cd /kaggle/working
 # -b scienceqa-repro: these scripts live on this branch until it is merged into main
-git clone -b scienceqa-repro https://github.com/anphu555/ML-Lab-3.git
-git clone https://github.com/haotian-liu/LLaVA.git
+# (the "[ -d ... ] ||" part skips the clone if you re-run this cell)
+[ -d ML-Lab-3 ] || git clone -b scienceqa-repro https://github.com/anphu555/ML-Lab-3.git
+[ -d LLaVA ]    || git clone https://github.com/haotian-liu/LLaVA.git
 # --no-deps: don't let the old LLaVA repo downgrade Kaggle's PyTorch
 pip install -q -e LLaVA --no-deps
-# versions the LLaVA repo was written for
-pip install -q transformers==4.37.2 tokenizers==0.15.1 sentencepiece==0.1.99 \
-    shortuuid einops==0.6.1 einops-exts==0.0.4 timm==0.6.13 fire bitsandbytes
+# The LLaVA repo was written for transformers 4.37.2. We pin only that and let pip pick
+# tokenizers/sentencepiece versions that have ready-made packages for Kaggle's Python 3.13
+# (the repo's old pins, e.g. sentencepiece==0.1.99, don't, and fail to compile).
+pip install -q "transformers==4.37.2" sentencepiece shortuuid \
+    "einops==0.6.1" "einops-exts==0.0.4" "timm==0.6.13" fire bitsandbytes
+echo "INSTALL OK"
 ```
+
+If this cell fails, the real error is the **red text above** the long `CalledProcessError`
+traceback, so read or copy that part.
 
 Then **Run → Restart kernel** once, so Python picks up the new `transformers`.
 
@@ -261,7 +269,8 @@ them:
 | Problem | Fix |
 | --- | --- |
 | `import llava` fails, or errors mentioning `transformers` | Make sure Cell 1 finished, then **restart the kernel**. Check `transformers.__version__ == 4.37.2`. |
-| Errors that look like a PyTorch incompatibility (e.g. missing attributes in `torch`) | Install the repo's original versions, then restart: `pip install torch==2.1.2 torchvision==0.16.2` |
+| Cell 1: `Failed building wheel for ...` / `error: subprocess-exited-with-error` | A package version too old for Kaggle's Python 3.13. Remove its `==version` pin and re-run. |
+| Errors that look like a PyTorch incompatibility (e.g. missing attributes in `torch`) | You can't install the repo's original `torch==2.1.2`, because it has no Python 3.13 build. Copy the error and ask, since it needs a small code patch. |
 | `bitsandbytes` / CUDA errors | `pip install -U bitsandbytes`, then restart |
 | CUDA out of memory | Each process must see **one** GPU, so keep `CUDA_VISIBLE_DEVICES=$i`. Don't run the smoke test while the real run is going. |
 | Kernel dies while loading the second model (CPU RAM) | Increase the `sleep 240` in Cell 5 |
