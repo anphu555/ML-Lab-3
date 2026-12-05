@@ -122,7 +122,8 @@ Options: (A) Maryland (B) New Hampshire (C) Rhode Island (D) Vermont
 
 ## 4. Smoke test: 20 questions on one GPU (Cell 4)
 
-**Always do this first.** It checks that everything loads and measures the speed.
+**One person does this first, interactively**, before everyone starts the real run. It checks
+that everything loads and measures the speed.
 
 ```bash
 %%bash
@@ -144,78 +145,124 @@ The first run downloads the model, which takes ~10 minutes. Then check:
 
 ---
 
-## 5. Choose how many questions to run
+## 5. Plan the split (agree on this as a team before anyone starts)
 
-With 2 GPUs, total time ≈ `questions × seconds_per_question ÷ 2`. A Kaggle session lasts **at most
-12 hours**, and the weekly GPU quota is ~30 hours, which is **shared with the TextVQA runs**.
+**Why split:** one question takes ~20–35 s, and one GPU answers one question at a time.
+Kaggle gives **each account** 2 GPUs (T4 ×2) and ~30 GPU-hours per week. If several teammates each
+run a different part of the questions on their own accounts, the parts run at the same time and
+the whole job finishes much sooner. It also doesn't use anyone else's quota (e.g. the person running
+TextVQA).
 
-| Option | Questions | at 20 s/q | at 35 s/q |
+The questions are cut into `2 × PEOPLE` equal **chunks**, one per GPU. Person number `ME` runs chunks
+`2×ME` (on GPU 0) and `2×ME + 1` (on GPU 1). With 3 people:
+
+| Person | `ME` | Chunks | GPUs |
 | --- | --- | --- | --- |
-| **A (recommended)**: all image questions | 2,017 | ~5.6 h | ~9.8 h |
-| B: random 1,000 image questions | 1,000 | ~2.8 h | ~4.9 h |
-| C: full test set | 4,241 | ~11.8 h | ~20.6 h (needs 2 sessions) |
+| A | 0 | 0, 1 | 2 |
+| B | 1 | 2, 3 | 2 |
+| C | 2 | 4, 5 | 2 |
 
-Image questions are the multimodal part, which is what LLaVA is about, so option A is the best
-use of GPU time. Use B if you measured more than ~35 s/q.
+**Agree on these two settings, identical for everyone:**
+1. `PEOPLE`: how many people run ScienceQA.
+2. `SUBSET`: `--images-only` = the 2,017 test questions with an image (**recommended**, since
+   images are what LLaVA is about), or `""` = the full test set (4,241, best match to the paper).
+
+The question list is deterministic, so with the same settings everyone gets the same list and the
+chunks fit together with no gaps or overlaps. If two people use different settings, the
+chunks won't fit together. Then give each person a **different** `ME`: 0, 1, 2, ...
+
+**Time per person** (at 20 s/question, plus ~20 min for install, data and model download):
+
+| PEOPLE | 2,017 image questions | 4,241 full test |
+| --- | --- | --- |
+| 1 | 5.6 h | 11.8 h (too close to the 12 h limit) |
+| 2 | 2.8 h | 5.9 h |
+| 3 | 1.9 h | 3.9 h |
+| 4 | 1.4 h | 2.9 h |
+
+(At 35 s/question, multiply by ~1.75. Use the speed from the smoke test.)
 
 ---
 
-## 6. The real run (Cell 5)
+## 6. Run your share with "Save & Run All" (Cell 5)
 
-Change the `make_subset.py` line to match your option:
-- A: `--images-only`
-- B: `--images-only --n 1000`
-- C: no extra flags
+Your notebook for the real run needs only **Cell 1 (install), Cell 3 (data) and Cell 5 (below)**.
+Delete Cell 2 and the smoke test (Cell 4) if they're still in the notebook. Only one person needs to
+do the smoke test, before everyone starts. **Edit the three lines at the top of Cell 5:**
 
 ```bash
 %%bash
+# ======== EDIT THESE 3 LINES ========
+PEOPLE=3                 # how many people run ScienceQA       (SAME for everyone)
+ME=0                     # your number: 0, 1, 2, ...           (DIFFERENT for everyone)
+SUBSET="--images-only"   # "--images-only" or "" for full test (SAME for everyone)
+# ====================================
 cd /kaggle/working/ML-Lab-3
 DATA=/kaggle/working/sqa_data
 python scienceqa/make_subset.py --questions $DATA/llava_test_QCM-LEA.json \
-    --out $DATA/sqa_subset.json --images-only
-for i in 0 1; do
-  CUDA_VISIBLE_DEVICES=$i nohup python scienceqa/run_sqa.py \
+    --out $DATA/sqa_subset.json $SUBSET
+# download the model once, before both GPUs start (so they don't download it twice at the same time)
+python -c "from huggingface_hub import snapshot_download; snapshot_download('liuhaotian/llava-lcs558k-scienceqa-vicuna-13b-v1.3')"
+CHUNKS=$((2 * PEOPLE))
+for GPU in 0 1; do
+  IDX=$((2 * ME + GPU))
+  echo "GPU $GPU -> chunk $IDX of $CHUNKS"
+  CUDA_VISIBLE_DEVICES=$GPU python scienceqa/run_sqa.py \
       --question-file $DATA/sqa_subset.json --image-folder $DATA/images/test \
-      --answers-file /kaggle/working/sqa_chunk$i.jsonl \
-      --num-chunks 2 --chunk-idx $i > /kaggle/working/sqa_log$i.txt 2>&1 &
-  sleep 240   # start GPU 1 four minutes later so the two model loads don't run out of CPU RAM together
+      --answers-file /kaggle/working/sqa_chunk$IDX.jsonl \
+      --num-chunks $CHUNKS --chunk-idx $IDX > /kaggle/working/sqa_log$IDX.txt 2>&1 &
+  if [ $GPU -eq 0 ]; then sleep 240; fi   # load the 2nd model 4 min later, so CPU RAM isn't exhausted
 done
 wait
+tail -n 3 /kaggle/working/sqa_log*.txt
+wc -l /kaggle/working/sqa_chunk*.jsonl
+pip freeze > /kaggle/working/scienceqa_env.txt; nvidia-smi > /kaggle/working/scienceqa_gpu.txt
 ```
 
-GPU 0 answers the first half and GPU 1 the second half. Each answer is saved to the
-`.jsonl` file as soon as it's produced.
+**How to run it:**
+1. Top right: **Save Version** → choose **Save & Run All (Commit)** → **Save**.
+2. Kaggle now runs the whole notebook top to bottom **in the background**, and you can close the
+   browser. You don't need to restart the kernel: Cell 5 runs the model in separate processes, which
+   load the new `transformers` themselves.
+3. Watch it under **View Active Events** (bottom left), or open the version and look at **Logs**.
+   The progress lines go into `sqa_log*.txt`, so the log shows little until the run ends.
+4. When it shows **Complete**, open that version → **Output** tab → download your two files
+   `sqa_chunk<2×ME>.jsonl` and `sqa_chunk<2×ME+1>.jsonl` (for example, ME=1 → `sqa_chunk2.jsonl`,
+   `sqa_chunk3.jsonl`). Person 0 also downloads `scienceqa_env.txt` and `scienceqa_gpu.txt`.
+5. Upload them on GitHub: open the `scienceqa-repro` branch → folder `outputs/scienceqa_chunks/`
+   → **Add file → Upload files** → commit. (If the folder doesn't exist yet, type
+   `outputs/scienceqa_chunks/` in front of the file name when uploading.)
 
-**To run without keeping the browser open:** click **Save Version → Save & Run All (Commit)**.
-Kaggle runs the whole notebook in the background (max 12 h) and keeps everything in
-`/kaggle/working` as the version's output.
+**Check the line count:** each of your two files should have about `questions ÷ (2 × PEOPLE)` lines
+(e.g. 2,017 ÷ 6 ≈ 336). The `wc -l` at the end of Cell 5 prints it.
 
-**Check progress** (in another cell, interactive mode):
-```bash
-!tail -n 2 /kaggle/working/sqa_log0.txt /kaggle/working/sqa_log1.txt
-!wc -l /kaggle/working/sqa_chunk*.jsonl
-```
-
-**If the session dies halfway:** nothing is lost. Get the two `sqa_chunk*.jsonl` files back from
-the stopped version's Output tab (or add that version as an input), copy them into
-`/kaggle/working/`, and run Cell 5 again with the **same** subset command. `run_sqa.py` skips every
-question already in the file. Don't change the subset options between restarts, or the
-halves will be different.
+**If the run failed or stopped early:** look at the end of `sqa_log*.txt` in the Output tab for the
+error. Fix it (or ask), then just **Save & Run All** again. Your share is only a few hours, so
+starting over is simpler than resuming.
 
 ---
 
-## 7. Score it (Cell 6)
+## 7. Merge and score (one person, on any computer, no GPU needed)
+
+When all chunk files are on GitHub:
 
 ```bash
-%%bash
-cd /kaggle/working/ML-Lab-3
-DATA=/kaggle/working/sqa_data
-cat /kaggle/working/sqa_chunk0.jsonl /kaggle/working/sqa_chunk1.jsonl > outputs/scienceqa_answers.jsonl
-python scienceqa/score_sqa.py --base-dir $DATA --result-file outputs/scienceqa_answers.jsonl \
-    --authors-file $DATA/test_sqa_llava_lcs_558k_sqa_12e_vicuna_v1_3_13b.json \
-    --out-csv outputs/scienceqa_results.csv
-pip freeze > outputs/scienceqa_env.txt; nvidia-smi > outputs/scienceqa_gpu.txt
+git checkout scienceqa-repro && git pull
+# metadata needed for scoring (small files, no images needed)
+mkdir -p /tmp/sqa && cd /tmp/sqa
+wget -q https://raw.githubusercontent.com/lupantech/ScienceQA/main/data/scienceqa/problems.json
+wget -q https://raw.githubusercontent.com/lupantech/ScienceQA/main/data/scienceqa/pid_splits.json
+wget -q https://raw.githubusercontent.com/haotian-liu/LLaVA/main/llava/eval/table/results/test_sqa_llava_lcs_558k_sqa_12e_vicuna_v1_3_13b.json
+cd -
+cat outputs/scienceqa_chunks/sqa_chunk*.jsonl > outputs/scienceqa_answers.jsonl
+python3 scienceqa/score_sqa.py --base-dir /tmp/sqa --result-file outputs/scienceqa_answers.jsonl \
+    --authors-file /tmp/sqa/test_sqa_llava_lcs_558k_sqa_12e_vicuna_v1_3_13b.json \
+    --out-csv outputs/scienceqa_results.csv --expect images     # --expect all for the full test set
 ```
+
+The first line of output must say **`Complete: all 2017 expected questions answered.`**
+(or 4241 for the full test). If it says `WARNING: ... MISSING`, someone's chunk file is missing or
+their run didn't finish. Find out whose before using the numbers.
 
 Example output format (these numbers are the authors' predictions on 500 image questions, **not**
 ours):
@@ -244,12 +291,11 @@ Paper Table 7 (full test set)      90.36   95.95   88.00   89.49   88.00   90.66
 
 ## 8. Save the results to GitHub
 
-Download these from `/kaggle/working/ML-Lab-3/outputs/` (or the version's Output tab) and commit
-them:
+After merging (step 7), commit these on the `scienceqa-repro` branch:
 - `outputs/scienceqa_answers.jsonl`: every raw answer, so analysis never needs the GPU again
 - `outputs/scienceqa_results.csv`: the table above
 - `outputs/scienceqa_env.txt`, `outputs/scienceqa_gpu.txt`: environment, for the report
-- also write down which option (A/B/C) you ran and the average s/question
+- also write down `PEOPLE`, `SUBSET` and the average s/question (printed by the scorer)
 
 ---
 

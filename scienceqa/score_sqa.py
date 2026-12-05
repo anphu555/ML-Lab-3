@@ -72,6 +72,8 @@ def main() -> None:
     ap.add_argument("--result-file", required=True, help="jsonl from run_sqa.py")
     ap.add_argument("--authors-file", default=None, help="authors' published prediction json (optional)")
     ap.add_argument("--out-csv", default=None)
+    ap.add_argument("--expect", choices=["images", "all"], default=None,
+                    help="check that every test question (images = only those with an image) is answered")
     args = ap.parse_args()
 
     problems = json.load(open(os.path.join(args.base_dir, "problems.json")))
@@ -80,6 +82,16 @@ def main() -> None:
         if line.strip():
             r = json.loads(line)
             preds[r["question_id"]] = r["text"]
+
+    if args.expect:
+        test_ids = json.load(open(os.path.join(args.base_dir, "pid_splits.json")))["test"]
+        expected = {pid for pid in test_ids if args.expect == "all" or problems[pid]["image"]}
+        missing = expected - preds.keys()
+        if missing:
+            print(f"WARNING: {len(missing)} of {len(expected)} expected questions are MISSING "
+                  f"(a chunk file is missing or unfinished). Example ids: {sorted(missing)[:5]}\n")
+        else:
+            print(f"Complete: all {len(expected)} expected questions answered.\n")
 
     ours = {pid: parse_answer(t) == problems[pid]["answer"] for pid, t in preds.items()}
     n_failed = sum(parse_answer(t) == -1 for t in preds.values())
