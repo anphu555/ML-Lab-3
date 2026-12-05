@@ -69,6 +69,11 @@ pip install -q "transformers==4.37.2" sentencepiece shortuuid \
 echo "INSTALL OK"
 ```
 
+**Expected:** `INSTALL OK`, followed by a long `ERROR: pip's dependency resolver ...` list
+(`llava requires torch==2.1.2`, `gradio ...`, `sentence-transformers ...`, etc.). That list is
+only a **warning**: we skip the repo's old pins on purpose, and the other packages it mentions
+aren't used here. Ignore it.
+
 If this cell fails, the real error is the **red text above** the long `CalledProcessError`
 traceback, so read or copy that part.
 
