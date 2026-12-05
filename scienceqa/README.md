@@ -31,7 +31,7 @@ step 4 before starting the big run.
 | File | What it does |
 | --- | --- |
 | `make_subset.py` | Picks which test questions to run (image questions only, or a fixed random sample with seed 42) |
-| `run_sqa.py` | Runs the model. It's the authors' `model_vqa_science.py` with 4 small changes, explained at the top of the file |
+| `run_sqa.py` | Runs the model. It's the authors' `model_vqa_science.py` with 5 small changes, explained at the top of the file |
 | `score_sqa.py` | Computes accuracy by category, in the same layout as the paper's Table 7 |
 
 ---
@@ -127,6 +127,7 @@ that everything loads and measures the speed.
 
 ```bash
 %%bash
+set -e   # stop at the first error
 cd /kaggle/working/ML-Lab-3
 DATA=/kaggle/working/sqa_data
 python scienceqa/make_subset.py --questions $DATA/llava_test_QCM-LEA.json \
@@ -139,6 +140,7 @@ python scienceqa/score_sqa.py --base-dir $DATA --result-file /kaggle/working/smo
 ```
 
 The first run downloads the model, which takes ~10 minutes. Then check:
+- a line `model loaded: parameters on ['cuda:0'], GPU memory ~7 GB`
 - the answers file has text ending in `The answer is X.`: `head -c 1500 /kaggle/working/smoke.jsonl`
 - `Scored 20 questions (0 with no parseable answer ...)`
 - the **average s/question** line at the bottom. Write it down.

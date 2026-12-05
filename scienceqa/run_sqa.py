@@ -10,6 +10,8 @@ all needed to run on a free Kaggle T4 - list them in the report:
   3. Resume: question ids already in the answers file are skipped, so a Kaggle session that
      times out can be restarted with the same command. (The original overwrites the file.)
   4. Prints seconds per question so we can report the runtime.
+  5. A one-line compatibility patch (allow_noop_to_on_4bit_models) because Kaggle's newer
+     `accelerate` clashes with the repo's transformers 4.37.2 when loading 4-bit models.
 
 The prompt, conversation template and output format are unchanged, so the authors'
 eval_science_qa.py and our score_sqa.py can read the answers file.
@@ -25,6 +27,8 @@ import math
 import os
 import time
 
+os.environ.setdefault("USE_TF", "0")  # don't let transformers load Kaggle's TensorFlow (noisy, unused)
+
 import torch
 from PIL import Image
 
@@ -35,6 +39,27 @@ from llava.model.builder import load_pretrained_model
 from llava.utils import disable_torch_init
 
 MODEL = "liuhaotian/llava-lcs558k-scienceqa-vicuna-13b-v1.3"
+
+
+def allow_noop_to_on_4bit_models() -> None:
+    """Version-mismatch fix (Kaggle 2026: transformers 4.37.2 + accelerate 1.x).
+
+    With the whole model on one GPU, new accelerate finishes loading by calling
+    model.to(device). transformers 4.37 refuses .to() on bitsandbytes 4-bit models
+    ("`.to` is not supported for `4-bit` or `8-bit` bitsandbytes models"). Loading with
+    device_map has already put every weight on that GPU, so the call has nothing to do:
+    we make it a no-op for bitsandbytes models only (newer transformers versions allow it too).
+    main() prints the parameter devices after loading to confirm everything is on the GPU.
+    """
+    from transformers import PreTrainedModel
+    original_to = PreTrainedModel.to
+
+    def to(self, *args, **kwargs):
+        if getattr(self, "quantization_method", None) == "bitsandbytes":
+            return self
+        return original_to(self, *args, **kwargs)
+
+    PreTrainedModel.to = to
 
 
 def get_chunk(lst, n, k):
@@ -55,9 +80,15 @@ def main(args) -> None:
         return
 
     disable_torch_init()
+    allow_noop_to_on_4bit_models()
     name = get_model_name_from_path(args.model_path)
     tokenizer, model, image_processor, _ = load_pretrained_model(
         args.model_path, None, name, load_4bit=True)  # change 1: 4-bit
+    devices = sorted({str(p.device) for p in model.parameters()})
+    print(f"model loaded: parameters on {devices}, "
+          f"GPU memory {torch.cuda.memory_allocated() / 2**30:.1f} GB", flush=True)
+    if any(not d.startswith("cuda") for d in devices):
+        raise SystemExit("Some weights are not on the GPU - stop and ask before continuing.")
 
     with open(args.answers_file, "a") as f:
         for i, line in enumerate(todo, 1):
