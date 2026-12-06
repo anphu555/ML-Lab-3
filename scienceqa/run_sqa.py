@@ -1,10 +1,11 @@
 """Run the authors' ScienceQA checkpoint on a set of ScienceQA questions.
 
-This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with four changes,
-all needed to run on a free Kaggle T4 - list them in the report:
+This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with these changes
+(list them in the report):
 
-  1. 4-bit NF4 loading (load_4bit=True). The 13B model does not fit a 16 GB T4 in fp16.
-     The paper ran fp16 on 8x A100, so small score differences are expected.
+  1. Precision option: --precision 4bit (NF4, for 16 GB GPUs such as the T4, where the 13B
+     model does not fit in fp16) or --precision fp16 (needs ~27 GB, e.g. an A100; this is
+     the paper's precision). 4-bit may change scores slightly.
   2. Greedy decoding (temperature 0). The authors' script defaults to temperature 0.2
      (random sampling); greedy makes our run repeatable.
   3. Resume: question ids already in the answers file are skipped, so a Kaggle session that
@@ -83,9 +84,9 @@ def main(args) -> None:
     allow_noop_to_on_4bit_models()
     name = get_model_name_from_path(args.model_path)
     tokenizer, model, image_processor, _ = load_pretrained_model(
-        args.model_path, None, name, load_4bit=True)  # change 1: 4-bit
+        args.model_path, None, name, load_4bit=(args.precision == "4bit"))  # change 1
     devices = sorted({str(p.device) for p in model.parameters()})
-    print(f"model loaded: parameters on {devices}, "
+    print(f"model loaded ({args.precision}): parameters on {devices}, "
           f"GPU memory {torch.cuda.memory_allocated() / 2**30:.1f} GB", flush=True)
     if any(not d.startswith("cuda") for d in devices):
         raise SystemExit("Some weights are not on the GPU - stop and ask before continuing.")
@@ -122,7 +123,7 @@ def main(args) -> None:
             sec = round(time.time() - t0, 2)
 
             f.write(json.dumps({"question_id": line["id"], "prompt": cur_prompt, "text": text,
-                                "model_id": name, "seconds": sec}) + "\n")
+                                "model_id": name, "precision": args.precision, "seconds": sec}) + "\n")
             f.flush()  # change 3: every answer is saved immediately -> resumable
             if i % 10 == 0 or i == len(todo):
                 print(f"[chunk {args.chunk_idx}] {i}/{len(todo)}  last {sec}s", flush=True)  # change 4
@@ -138,4 +139,6 @@ if __name__ == "__main__":
     ap.add_argument("--num-chunks", type=int, default=1)
     ap.add_argument("--chunk-idx", type=int, default=0)
     ap.add_argument("--max-new-tokens", type=int, default=1024)  # same as the authors
+    ap.add_argument("--precision", choices=["4bit", "fp16"], default="4bit",
+                    help="4bit for 16 GB GPUs (T4); fp16 (paper's precision) needs ~27 GB, e.g. A100")
     main(ap.parse_args())

@@ -77,11 +77,15 @@ def main() -> None:
     args = ap.parse_args()
 
     problems = json.load(open(os.path.join(args.base_dir, "problems.json")))
-    preds = {}
+    preds, precisions = {}, set()
     for line in open(args.result_file):
         if line.strip():
             r = json.loads(line)
             preds[r["question_id"]] = r["text"]
+            precisions.add(r.get("precision", "4bit"))
+    ours_name = f"Ours ({'/'.join(sorted(precisions))}, greedy)"
+    if len(precisions) > 1:
+        print(f"WARNING: answers mix precisions {sorted(precisions)} - don't mix runs.\n")
 
     if args.expect:
         test_ids = json.load(open(os.path.join(args.base_dir, "pid_splits.json")))["test"]
@@ -95,7 +99,7 @@ def main() -> None:
 
     ours = {pid: parse_answer(t) == problems[pid]["answer"] for pid, t in preds.items()}
     n_failed = sum(parse_answer(t) == -1 for t in preds.values())
-    rows = {"Ours (4-bit, greedy)": table(ours, problems)}
+    rows = {ours_name: table(ours, problems)}
 
     if args.authors_file:
         authors = json.load(open(args.authors_file))["results"]  # {pid: predicted option index}
@@ -105,7 +109,7 @@ def main() -> None:
     print(f"Scored {len(preds)} questions ({n_failed} with no parseable answer, counted wrong)\n")
     header = f"{'':<32}" + "".join(f"{c:>8}" for c in CATS)
     print(header)
-    print(f"{'n (our questions)':<32}" + "".join(f"{rows['Ours (4-bit, greedy)'][c][1]:>8}" for c in CATS))
+    print(f"{'n (our questions)':<32}" + "".join(f"{rows[ours_name][c][1]:>8}" for c in CATS))
     for name, t in rows.items():
         print(f"{name:<32}" + "".join(f"{t[c][0]:>8.2f}" for c in CATS))
     print(f"{'Paper Table 7 (full test set)':<32}" + "".join(f"{PAPER[c]:>8.2f}" for c in CATS))
@@ -119,7 +123,7 @@ def main() -> None:
         with open(args.out_csv, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["row"] + CATS)
-            w.writerow(["n"] + [rows["Ours (4-bit, greedy)"][c][1] for c in CATS])
+            w.writerow(["n"] + [rows[ours_name][c][1] for c in CATS])
             for name, t in rows.items():
                 w.writerow([name] + [round(t[c][0], 2) for c in CATS])
             w.writerow(["Paper Table 7 (full test set)"] + [PAPER[c] for c in CATS])

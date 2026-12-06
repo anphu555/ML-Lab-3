@@ -1,5 +1,8 @@
 # ScienceQA reproduction: step-by-step guide for Kaggle
 
+> **Have Colab Pro with an A100? Use [`COLAB.md`](COLAB.md) instead.** It runs the model in
+> fp16 (the paper's precision), faster, with no team split. This Kaggle guide is the free fallback.
+
 **Goal:** reproduce the paper's main ScienceQA result, **LLaVA = 90.92%** (Table 7 of Liu et al.,
 NeurIPS 2023), using the authors' released checkpoint. This is the "reproduce at least one key
 result" requirement in the lab sheet, §3.3.4.
