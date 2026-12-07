@@ -44,7 +44,11 @@ def export(split: str, out_dir: str | Path, n: int | None = None) -> int:
     from datasets import load_dataset
 
     files = {"train": TRAIN_SHARD} if split == "train" else {"validation": VAL_FILES}
-    ds = load_dataset(REPO, data_files=files, split=split).cast_column("image", HFImage(decode=False))
+    # We load only some files of the repo on purpose, so skip the check that every split listed in the
+    # dataset card was downloaded (newer `datasets` versions raise ExpectedMoreSplitsError otherwise).
+    # Our own counts are checked by data_prep/prepare_eval_data.py.
+    ds = load_dataset(REPO, data_files=files, split=split, verification_mode="no_checks")
+    ds = ds.cast_column("image", HFImage(decode=False))
     idx = list(range(len(ds)))
     if n is not None and n < len(ds):
         idx = sorted(random.Random(SEED).sample(idx, n))
