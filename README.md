@@ -6,40 +6,65 @@ NeurIPS 2023 (CORE A*). [arXiv:2304.08485](https://arxiv.org/abs/2304.08485) ·
 
 **Direction:** Option 2 — model improvement.
 
+**Scope of the reproduction (§3.3.4), confirmed with the instructor on 2026-12-07:** evaluation
+only, no training. We evaluate released checkpoints on one dataset from the paper (ScienceQA)
+and one new dataset (TextVQA).
+
+**Model: LLaVA v1 everywhere** (the paper's architecture: linear projector + Vicuna-13B v1.3, fp16,
+authors' code). ScienceQA uses the authors' ScienceQA checkpoint
+(`liuhaotian/llava-lcs558k-scienceqa-vicuna-13b-v1.3`, the model behind Table 7); TextVQA uses their
+general v1 checkpoint (`liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3`). Everything runs
+from one Colab notebook: [`notebooks/llava_v1_colab.ipynb`](notebooks/llava_v1_colab.ipynb).
+The earlier LLaVA-1.5 TextVQA runs (`outputs/textvqa_baseline.jsonl`, `outputs/textvqa_rosetta_ocr.jsonl`)
+are kept only as an appendix (does the method transfer to the newer version?).
+
 ## What this repo does
 
 | Part | Where | Owner |
 | --- | --- | --- |
-| Reproduce ScienceQA result (paper: 90.92%) with the released checkpoint | `scienceqa/` | L3-repro |
-| New dataset: TextVQA val, fixed 1,000-question subset (seed 42) | `src/textvqa_subset.py` | L3-repro |
-| Baseline: zero-shot LLaVA-1.5-7B (4-bit) | `src/llava_runner.py`, `src/prompts.py` | L3-repro |
-| Improvement: layout-aware OCR prompting | `src/ocr.py`, `src/prompts.py` | L3-improve |
-| Metric: official VQA accuracy | `src/vqa_metric.py` | L3-improve |
+| Evaluation data package (ScienceQA test + TextVQA val + 50 TextVQA train questions), published as a Kaggle Dataset | `data_prep/` | L3-repro |
+| Reproduce ScienceQA result (paper: 90.92%) with the released checkpoint (inference only, no training) | `scienceqa/` | L3-repro |
+| New dataset: LLaVA v1 13B (fp16, original model) on TextVQA val, all 5,000 questions | `textvqa/` | L3-repro |
+| Metric: official VQA accuracy | `textvqa/score_textvqa.py` (uses `src/old/vqa_metric.py`) | L3-repro |
+| Appendix only: earlier LLaVA-1.5-7B (4-bit) runs | `src/old/llava_runner.py`, `src/old/prompts.py` | L3-repro |
+| Improvement (not started yet): layout-aware OCR prompting | `src/old/ocr.py`, `src/old/prompts.py` | L3-improve |
 
 ### Experiment design
 
-Three prompt conditions on the **same** 1,000 questions, same model, greedy decoding:
+**Current phase: reproduction.** The original LLaVA v1 model, no OCR: ScienceQA test (paper's dataset) and
+TextVQA val (new dataset), prompt = question + "Answer the question using a single word or phrase."
 
-1. `baseline` — question only.
+**Planned improvement (not started).** Prompt conditions on the **same** 5,000 TextVQA questions, same model:
+
+1. `baseline` — question only (the reproduction run above).
 2. `rosetta_ocr` — question + TextVQA's bundled Rosetta OCR tokens. This is the LLaVA-1.5
    authors' own evaluation trick, re-implemented as a strong baseline — **not our contribution**.
-3. `layout_ocr` — **our proposal**: a modern OCR engine (EasyOCR), words grouped into lines in
+3. `easyocr_flat` — ablation: EasyOCR's words in exactly the Rosetta format, so `rosetta_ocr` vs
+   `easyocr_flat` isolates the OCR engine and `easyocr_flat` vs `layout_ocr` isolates our formatting.
+4. `layout_ocr` — **our proposal**: a modern OCR engine (EasyOCR), words grouped into lines in
    reading order, each tagged with a coarse position (e.g. `top-left`).
 
-Hypothesis: CLIP sees the image at 336×336, so small text is unreadable; OCR restores it, and
+Hypothesis: CLIP sees the image at 336×336 (resize + center crop), so small text is unreadable; OCR restores it, and
 reading order + position helps the model pick the right text for questions like "what does the
 sign at the top say?".
 
 Variability: greedy decoding is deterministic, so instead of repeated seeds we report
 **bootstrap 95% confidence intervals** over questions and a **paired test** between conditions.
-Prompt wording is tuned on TextVQA *train* questions only, never on the evaluation subset.
+Prompt wording is tuned on TextVQA *train* questions only, never on the validation questions.
 TextVQA numbers are **not directly comparable** to the paper's ScienceQA/LLaVA-Bench numbers.
 
-## Setup (Kaggle, GPU T4 ×1)
+## How to run
+
+**Main experiments (LLaVA v1):** open `notebooks/llava_v1_colab.ipynb` in Colab Pro (A100) and run the
+cells in order. Answers go to Google Drive and every step is resumable.
+
+### Appendix only: earlier LLaVA-1.5 runs (Kaggle, GPU T4 ×1)
+
+These commands predate the move of the pipeline to `src/old/` and need their imports fixed before rerunning.
 
 ```bash
 pip install -r requirements.txt
-python -m src.textvqa_subset --n 1000                 # once; commit data/textvqa_val_subset.jsonl
+python -m src.textvqa_subset --n 5000                 # once (5,000 = the whole val split)
 python -m src.run_textvqa --condition baseline
 python -m src.run_textvqa --condition rosetta_ocr
 python -m src.run_textvqa --condition layout_ocr
@@ -54,7 +79,8 @@ Local check without a GPU: `python -m src.vqa_metric`.
 ## Environment to record in the report
 
 GPU model, CUDA, `torch`/`transformers`/`bitsandbytes` versions (`pip freeze > outputs/env.txt`),
-seed 42, decoding (greedy, max 16 new tokens), quantisation (4-bit NF4, fp16 compute).
+seed 42, decoding (greedy; v1: max 64 new tokens, raw text kept), precision (v1: fp16 on A100;
+appendix LLaVA-1.5: 4-bit NF4 on T4).
 
 ## Citations
 

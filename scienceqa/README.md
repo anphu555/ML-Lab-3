@@ -9,6 +9,8 @@ result" requirement in the lab sheet, §3.3.4.
 
 You do **not** train anything. You download the authors' finished model, let it answer ScienceQA
 test questions, and compare the score with the paper.
+The instructor confirmed (2026-12-07) that the reproduction only needs evaluation, no training:
+ScienceQA (a dataset from the paper) plus one new dataset (TextVQA).
 
 ---
 

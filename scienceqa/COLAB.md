@@ -1,8 +1,14 @@
 # ScienceQA reproduction on Google Colab Pro (A100)
 
+> **Easiest: use the notebook [`notebooks/llava_v1_colab.ipynb`](../notebooks/llava_v1_colab.ipynb).** It runs
+> these same ScienceQA steps and the TextVQA v1 experiments in one place. This page explains the
+> ScienceQA steps in more detail.
+
 This is the **Colab version** of [`README.md`](README.md) (the Kaggle guide). Read section 0 of
 `README.md` for what ScienceQA is and what we're reproducing (paper: **90.92%**; the
 authors' own predictions for this checkpoint: **91.09%**).
+Nothing is trained: the instructor confirmed (2026-12-07) that the reproduction only needs
+evaluation on ScienceQA plus one new dataset.
 
 **Why Colab A100 is better than Kaggle T4:** the A100 has 40 GB of memory, so the 13B model runs
 in **fp16, the same precision as the paper**, with no 4-bit quantization. It's also several times
