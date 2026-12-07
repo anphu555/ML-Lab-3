@@ -5,7 +5,14 @@ Kaggle Dataset, and every Colab run downloads that one package instead of fetchi
 Everyone then evaluates on byte-identical files, and the package doubles as the dataset link for
 the submission.
 
-Output layout (--out):
+Two folders:
+  --work  where everything is downloaded and checked (thousands of image files, ~1.6 GB)
+  --out   the package: the same tree, but each `images/` folder is stored as ONE `images.zip`
+          (uncompressed), so the package has ~16 files. Kaggle keeps only a limited number of
+          files from a notebook's output, so thousands of loose images would be cut off.
+          `data_prep/unpack_eval_data.py` turns the package back into the --work layout.
+
+Layout (--work; in --out every images/ is images.zip next to it):
   scienceqa/
     problems.json, pid_splits.json            official ScienceQA files (lupantech/ScienceQA)
     llava_test_QCM-LEA.json                   4,241 test questions in LLaVA format (authors' converter)
@@ -18,12 +25,12 @@ Output layout (--out):
     val/questions.jsonl, val/images/          the whole validation split: 5,000 q, 3,166 images
     val/questions_2000.jsonl                  seed-42 sample of 2,000 val questions (budget fallback)
     train50/questions.jsonl, train50/images/  50 train questions (seed 42) for the smoke test / tuning
-  MANIFEST.json                               counts, sources, licenses, sha256 of every json/jsonl
+  MANIFEST.json                               counts, sources, licenses, sha256 of every package file
   README.md                                   dataset card (sources, licenses, citations)
   dataset-metadata.json                       for `kaggle datasets create` (only with --kaggle-id)
 
 Usage:
-  python data_prep/prepare_eval_data.py --out /kaggle/working/llava-lab3-eval
+  python data_prep/prepare_eval_data.py --work /tmp/llava-lab3-build --out /kaggle/working/llava-lab3-eval
 
 Re-running is safe: finished steps are skipped.
 """
@@ -152,17 +159,47 @@ data: it is a repackaging of the public datasets below.
 | `scienceqa/` | test split (4,241 q), images, LLaVA-format prompts, authors' predictions | ScienceQA (Lu et al., NeurIPS 2022), github.com/lupantech/ScienceQA; LLaVA repo (github.com/haotian-liu/LLaVA) for the converter and prediction files | CC BY-NC-SA 4.0 (ScienceQA); Apache-2.0 (LLaVA code/outputs) |
 | `textvqa/val`, `textvqa/train50` | questions, 10 answers, images (plus the dataset's own Rosetta OCR tokens field) | TextVQA (Singh et al., CVPR 2019) via huggingface.co/datasets/lmms-lab-encoder/textvqa | annotations CC BY 4.0; images from OpenImages (CC BY 2.0) |
 
-`MANIFEST.json` lists counts, the build date and the sha256 of every json/jsonl file.
+Images are stored as `images.zip` (uncompressed) inside each folder; unzip each next to itself, or run
+`data_prep/unpack_eval_data.py` from our repository. `MANIFEST.json` lists counts, the build date and the
+sha256 of every file.
 Non-commercial, educational use. Please cite the original datasets.
 """
 
 
+def build_package(work: Path, out: Path) -> dict:
+    """Copy every non-image file from work/ to out/, and store each images/ folder as images.zip."""
+    print("[Package]", flush=True)
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    zips = {}
+    for d in sorted(work.rglob("images")):
+        if not d.is_dir() or "images" in d.parent.relative_to(work).parts:
+            continue
+        rel = d.parent.relative_to(work)
+        (out / rel).mkdir(parents=True, exist_ok=True)
+        files = sorted(f for f in d.rglob("*") if f.is_file())
+        with zipfile.ZipFile(out / rel / "images.zip", "w", zipfile.ZIP_STORED) as z:  # images are already compressed
+            for f in files:
+                z.write(f, f.relative_to(d.parent))
+        zips[str(rel / "images.zip")] = len(files)
+        print(f"  {rel / 'images.zip'}: {len(files)} files", flush=True)
+    for f in sorted(work.rglob("*")):
+        if f.is_file() and "images" not in f.relative_to(work).parts:
+            (out / f.relative_to(work)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, out / f.relative_to(work))
+    return zips
+
+
 def write_package_files(root: Path, info: dict, kaggle_id: str | None) -> None:
     hashes = {}
-    for p in sorted(root.rglob("*.json*")):
-        if p.name in ("MANIFEST.json", "dataset-metadata.json") or "images" in p.parts:
-            continue
-        hashes[str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.name not in ("MANIFEST.json", "README.md", "dataset-metadata.json"):
+            h = hashlib.sha256()
+            with p.open("rb") as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(block)
+            hashes[str(p.relative_to(root))] = h.hexdigest()
     try:
         commit = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
                                 capture_output=True, text=True).stdout.strip()
@@ -181,22 +218,28 @@ def write_package_files(root: Path, info: dict, kaggle_id: str | None) -> None:
         (root / "dataset-metadata.json").write_text(json.dumps({
             "title": "LLaVA Lab3 eval data (ScienceQA + TextVQA)", "id": kaggle_id,
             "licenses": [{"name": "CC-BY-NC-SA-4.0"}]}, indent=1))
-    print(f"\nPackage ready: {root}")
+    n_files = sum(1 for p in root.rglob("*") if p.is_file())
+    print(f"\nPackage ready: {root} ({n_files} files)")
     print(json.dumps({k: v for k, v in manifest.items() if k != "sha256"}, indent=1))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True, help="output folder (the future Kaggle Dataset)")
+    ap.add_argument("--work", default="/tmp/llava-lab3-build", help="download/build folder (loose images)")
+    ap.add_argument("--out", required=True, help="package folder (the future Kaggle Dataset, images zipped)")
     ap.add_argument("--n-train", type=int, default=50, help="TextVQA train questions for the smoke test")
     ap.add_argument("--kaggle-id", default=None, help="<kaggle-username>/<dataset-slug>, writes dataset-metadata.json")
     args = ap.parse_args()
 
-    root = Path(args.out).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    info = {"scienceqa": prepare_scienceqa(root)}
-    info["textvqa"] = prepare_textvqa(root, args.n_train)
-    write_package_files(root, info, args.kaggle_id)
+    work = Path(args.work).expanduser().resolve()
+    out = Path(args.out).expanduser().resolve()
+    if work == out:
+        raise SystemExit("--work and --out must be different folders")
+    work.mkdir(parents=True, exist_ok=True)
+    info = {"scienceqa": prepare_scienceqa(work)}
+    info["textvqa"] = prepare_textvqa(work, args.n_train)
+    info["image_zips"] = build_package(work, out)
+    write_package_files(out, info, args.kaggle_id)
 
 
 if __name__ == "__main__":
