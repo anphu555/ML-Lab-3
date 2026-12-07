@@ -8,8 +8,8 @@ the submission.
 Two folders:
   --work  where everything is downloaded and checked (thousands of image files, ~1.6 GB)
   --out   the package: the same tree, but each `images/` folder is stored as ONE `images.zip`
-          (uncompressed), so the package has ~16 files. Kaggle keeps only a limited number of
-          files from a notebook's output, so thousands of loose images would be cut off.
+          (uncompressed), so the package has ~15 files. With ~6,400 loose files, Kaggle's
+          "New Dataset from notebook output" imported only 50 of them.
           `data_prep/unpack_eval_data.py` turns the package back into the --work layout.
 
 Layout (--work; in --out every images/ is images.zip next to it):

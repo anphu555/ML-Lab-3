@@ -41,10 +41,10 @@ python data_prep/prepare_eval_data.py --work /tmp/llava-lab3-build --out /kaggle
    It takes a few minutes (downloads ~1.6 GB; about 1.5 min on a home connection in our test). It stops with
    `CHECK FAILED` if any count is wrong. At the end it prints `Package ready: ... (15 files)` and the manifest.
 
-   Why zips: Kaggle keeps only a limited number of files from a committed notebook's output, so the
-   ~6,400 loose images were cut off (a first attempt saved only 50 files). The script downloads into
-   `--work` (outside `/kaggle/working`) and writes the package with each `images/` folder stored as one
-   `images.zip`, so the output is ~15 files, ~1.2 GB.
+   Why zips: in a first attempt the committed output was complete (6,362 files, checked with the Kaggle
+   API), but **New Dataset → Notebook Output** imported only 50 of them (10 MB, no `textvqa/`). The
+   script now downloads into `--work` (outside `/kaggle/working`) and writes the package with each
+   `images/` folder stored as one `images.zip`, so the output is ~15 files, ~1.2 GB.
 3. **Save Version → Save & Run All (Commit)**. The committed run produces the files in **Output**.
 4. Open the committed version → **Output** tab → **New Dataset**. **Check the size first: about 1.2 GB and
    15 files**, including three `images.zip`. If it shows a few MB, don't create it.
