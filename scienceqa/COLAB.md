@@ -1,7 +1,7 @@
 # ScienceQA reproduction on Google Colab Pro (A100)
 
-> **Easiest: use the notebook [`notebooks/llava_v1_colab.ipynb`](../notebooks/llava_v1_colab.ipynb).** It runs
-> these same ScienceQA steps and the TextVQA v1 experiments in one place. This page explains the
+> **Easiest: use the notebook [`notebooks/scienceqa_colab_a100.ipynb`](../notebooks/scienceqa_colab_a100.ipynb).** It runs
+> these same ScienceQA steps. This page explains the
 > ScienceQA steps in more detail.
 
 This is the **Colab version** of [`README.md`](README.md) (the Kaggle guide). Read section 0 of

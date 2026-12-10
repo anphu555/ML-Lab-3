@@ -2,7 +2,7 @@
 
 - **Paper:** *Visual Instruction Tuning* (LLaVA) — Liu et al., NeurIPS 2023 (CORE A\*) · [arXiv:2304.08485](https://arxiv.org/abs/2304.08485)
 - **Direction (Sec. 3.4):** Option 2 — Model Improvement (`layout_ocr` prompting on TextVQA)
-- **Compute:** Colab Pro A100 40 GB, LLaVA v1 13B in fp16 for both ScienceQA and TextVQA (`notebooks/llava_v1_colab.ipynb`)
+- **Compute:** LLaVA v1 13B. ScienceQA: Colab A100, fp16 (`notebooks/scienceqa_colab_a100.ipynb`). TextVQA: Kaggle T4 x2, 4-bit (`notebooks/textvqa_kaggle_t4x2.ipynb`)
 - **Target Deadline:** **December 12, 2026** (8 days from Dec 4)
 - **Rubric:** Research Paper Understanding (**40 pts**) + Implementation & Evaluation (**20 pts**) + Experimental Analysis & Discussion (**40 pts**) + Model Improvement Bonus (**+10 pts**)
 
@@ -89,7 +89,7 @@
 
 ## Phase 4 — New Dataset & Model Improvement: TextVQA + `layout_ocr` (Lab03 Sec. 3.3.3–3.3.4 & 3.4 Option 2 · 40 pts + 10 Bonus)
 
-- [x] **Step 4.0: TextVQA model decided (2026-12-07): LLaVA v1**, `liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3` (linear projector, Vicuna-13B v1.3, CLIP-336px, fp16). Reproduction code: `textvqa/` (baseline only, no OCR), run from `notebooks/llava_v1_colab.ipynb`. The LLaVA-1.5 results in `outputs/textvqa_*.jsonl` become an appendix.
+- [x] **Step 4.0: TextVQA model decided (2026-12-07): LLaVA v1**, `liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3` (linear projector, Vicuna-13B v1.3, CLIP-336px, 4-bit). Reproduction code: `textvqa/` (baseline only, no OCR), run from `notebooks/textvqa_kaggle_t4x2.ipynb`. The LLaVA-1.5 results in `outputs/textvqa_*.jsonl` become an appendix.
 - [ ] **Step 4.0b: Train smoke test** (notebook section 3): 50 train questions, original model; check whether v1 answers briefly and fix the post-processing rule (`--rule none|first_sentence`) **before** validation.
 - [ ] **Step 4.0c: Reproduction run on TextVQA val** (notebook section 6): LLaVA v1, question only, 5,000 q → `textvqa_v1_baseline.jsonl`. This is the §3.3.4 new-dataset result and the baseline for the improvement.
 - [ ] **Step 4.1: Prepare the evaluation set (MANDATORY new dataset)**

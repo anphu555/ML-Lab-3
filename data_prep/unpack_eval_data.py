@@ -3,8 +3,8 @@
 The package (data_prep/prepare_eval_data.py) stores each `images/` folder as one `images.zip`.
 This copies the package to --out and extracts every images.zip next to itself, so the paths
 match what the notebook and scripts expect (e.g. scienceqa/images/test/<pid>/image.png).
-If Kaggle already extracted the zips, the folders are copied as they are. Then it checks the
-counts in MANIFEST.json. Safe to re-run.
+Kaggle extracts images.zip itself, into images/images/; that extra level is removed here. Then it
+checks the counts in MANIFEST.json and that every question's image exists. Safe to re-run.
 
 Usage:
   python data_prep/unpack_eval_data.py --package <downloaded folder> --out /content/data
@@ -18,6 +18,16 @@ from pathlib import Path
 
 def count(folder: Path) -> int:
     return sum(1 for f in folder.rglob("*") if f.is_file()) if folder.exists() else 0
+
+
+def missing_images(out: Path) -> list[str]:
+    """Image paths the run scripts will open that do not exist."""
+    sqa = json.loads((out / "scienceqa/llava_test_QCM-LEA.json").read_text())
+    paths = [out / "scienceqa/images/test" / q["image"] for q in sqa if "image" in q]
+    for split in ["val", "train50"]:
+        for line in (out / "textvqa" / split / "questions.jsonl").read_text().splitlines():
+            paths.append(out / "textvqa" / split / "images" / f"{json.loads(line)['image_id']}.jpg")
+    return [str(p) for p in paths if not p.is_file()]
 
 
 def main() -> None:
@@ -49,6 +59,16 @@ def main() -> None:
         (tmp / "images").rename(folder)  # only a complete extraction gets the real name
         tmp.rmdir()
 
+    for rel in expected:
+        folder = out / Path(rel).parent / "images"
+        if (folder / "images").is_dir():  # Kaggle's extraction: images/images/...
+            for item in list((folder / "images").iterdir()):
+                target = folder / item.name
+                if target.exists():  # leftover of an interrupted earlier run
+                    shutil.rmtree(target) if target.is_dir() else target.unlink()
+                item.rename(target)
+            (folder / "images").rmdir()
+
     bad = []
     for rel, n in expected.items():
         folder = out / Path(rel).parent / "images"
@@ -58,6 +78,9 @@ def main() -> None:
             bad.append(str(folder))
     if bad:
         raise SystemExit(f"CHECK FAILED: wrong number of images in {bad}")
+    missing = missing_images(out)
+    if missing:
+        raise SystemExit(f"CHECK FAILED: {len(missing)} question images not found, e.g. {missing[:3]}")
     print(f"Data ready in {out} (package built {manifest['built']})")
 
 

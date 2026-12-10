@@ -43,18 +43,19 @@ def main(args) -> None:
     from llava.model.builder import load_pretrained_model
     from llava.utils import disable_torch_init
 
-    from scienceqa.run_sqa import allow_noop_to_on_4bit_models
+    from scienceqa.run_sqa import allow_noop_to_on_4bit_models, get_chunk
 
     questions = [json.loads(l) for l in open(args.questions) if l.strip()]
     if args.limit:
         questions = questions[:args.limit]
+    questions = get_chunk(questions, args.num_chunks, args.chunk_idx)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.answers_file)), exist_ok=True)
     done = set()
     if os.path.exists(args.answers_file):
         done = {json.loads(l)["question_id"] for l in open(args.answers_file) if l.strip()}
     todo = [q for q in questions if q["question_id"] not in done]
-    print(f"textvqa: {len(questions)} questions, {len(done)} already done, {len(todo)} to go",
+    print(f"textvqa chunk {args.chunk_idx}/{args.num_chunks}: {len(questions)} questions, {len(done)} already done, {len(todo)} to go",
           flush=True)
     if not todo:
         return
@@ -112,4 +113,6 @@ if __name__ == "__main__":
                     help="room for a full-sentence answer; the raw text is kept and post-processed later")
     ap.add_argument("--precision", choices=["4bit", "fp16"], default="fp16")
     ap.add_argument("--limit", type=int, default=None, help="only the first N questions (smoke test)")
+    ap.add_argument("--num-chunks", type=int, default=1, help="split the questions into N parts")
+    ap.add_argument("--chunk-idx", type=int, default=0, help="which part to run: 0 .. N-1")
     main(ap.parse_args())

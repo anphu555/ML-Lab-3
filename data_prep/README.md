@@ -56,15 +56,8 @@ python data_prep/prepare_eval_data.py --work /tmp/llava-lab3-build --out /kaggle
 (Alternative without Kaggle notebooks: run the same command on any computer, zip the folder and upload it
 via **kaggle.com → Datasets → New Dataset**.)
 
-## Use it in Colab
+## Use it in the notebooks
 
-The notebook `notebooks/llava_v1_colab.ipynb` (cell 1.3) downloads it with `kagglehub` and runs
-`data_prep/unpack_eval_data.py`, which extracts the zips to `/content/data` and checks the image counts
-(re-running it repairs a half-finished extraction). Put your dataset handle in `KAGGLE_DATASET` there.
-For a **private** dataset Colab needs your Kaggle API credentials:
-
-1. kaggle.com → **Settings → API → Create New Token**.
-2. Colab → key icon (**Secrets**) → add `KAGGLE_USERNAME` and `KAGGLE_KEY` (or `KAGGLE_API_TOKEN` if
-   Kaggle gave you a single token), and allow notebook access.
-
-The package lands in the Colab cache and is linked to `/content/data`.
+The published package is <https://www.kaggle.com/datasets/voanphu/llava-lab3-eval> (public, no login needed).
+Both notebooks run `data_prep/unpack_eval_data.py` on it. Kaggle extracts each `images.zip` into
+`images/images/`; the script removes that extra level and checks that every question's image exists.

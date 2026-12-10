@@ -10,11 +10,11 @@ NeurIPS 2023 (CORE A*). [arXiv:2304.08485](https://arxiv.org/abs/2304.08485) ·
 only, no training. We evaluate released checkpoints on one dataset from the paper (ScienceQA)
 and one new dataset (TextVQA).
 
-**Model: LLaVA v1 everywhere** (the paper's architecture: linear projector + Vicuna-13B v1.3, fp16,
+**Model: LLaVA v1 everywhere** (the paper's architecture: linear projector + Vicuna-13B v1.3,
 authors' code). ScienceQA uses the authors' ScienceQA checkpoint
-(`liuhaotian/llava-lcs558k-scienceqa-vicuna-13b-v1.3`, the model behind Table 7); TextVQA uses their
-general v1 checkpoint (`liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3`). Everything runs
-from one Colab notebook: [`notebooks/llava_v1_colab.ipynb`](notebooks/llava_v1_colab.ipynb).
+(`liuhaotian/llava-lcs558k-scienceqa-vicuna-13b-v1.3`, the authors' re-release of the Table 7 model); TextVQA uses their
+general v1 checkpoint (`liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3`). ScienceQA runs
+in fp16 on a Colab A100, TextVQA in 4-bit on Kaggle's free T4 x2.
 The earlier LLaVA-1.5 TextVQA runs (`outputs/textvqa_baseline.jsonl`, `outputs/textvqa_rosetta_ocr.jsonl`)
 are kept only as an appendix (does the method transfer to the newer version?).
 
@@ -55,8 +55,11 @@ TextVQA numbers are **not directly comparable** to the paper's ScienceQA/LLaVA-B
 
 ## How to run
 
-**Main experiments (LLaVA v1):** open `notebooks/llava_v1_colab.ipynb` in Colab Pro (A100) and run the
-cells in order. Answers go to Google Drive and every step is resumable.
+**Main experiments (LLaVA v1):** follow the first cell of each notebook.
+
+- ScienceQA: [`notebooks/scienceqa_colab_a100.ipynb`](notebooks/scienceqa_colab_a100.ipynb) (Colab, A100)
+- TextVQA: [`notebooks/textvqa_kaggle_t4x2.ipynb`](notebooks/textvqa_kaggle_t4x2.ipynb) (Kaggle free tier, T4 x2)
+- Data for both: <https://www.kaggle.com/datasets/voanphu/llava-lab3-eval>
 
 ### Appendix only: earlier LLaVA-1.5 runs (Kaggle, GPU T4 ×1)
 
