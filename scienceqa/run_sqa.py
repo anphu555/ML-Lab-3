@@ -11,8 +11,8 @@ This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with th
   3. Resume: question ids already in the answers file are skipped, so a Kaggle session that
      times out can be restarted with the same command. (The original overwrites the file.)
   4. Prints seconds per question so we can report the runtime.
-  5. A one-line compatibility patch (allow_noop_to_on_4bit_models) because Kaggle's newer
-     `accelerate` clashes with the repo's transformers 4.37.2 when loading 4-bit models.
+  5. A compatibility fix (load_on_gpu) because the newer `accelerate` on Kaggle and Colab
+     clashes with the repo's transformers 4.37.2 when loading 4-bit models.
 
 The prompt, conversation template and output format are unchanged, so the authors'
 eval_science_qa.py and our score_sqa.py can read the answers file.
@@ -48,9 +48,8 @@ def allow_noop_to_on_4bit_models() -> None:
     With the whole model on one GPU, new accelerate finishes loading by calling
     model.to(device). transformers 4.37 refuses .to() on bitsandbytes 4-bit models
     ("`.to` is not supported for `4-bit` or `8-bit` bitsandbytes models"). Loading with
-    device_map has already put every weight on that GPU, so the call has nothing to do:
-    we make it a no-op for bitsandbytes models only (newer transformers versions allow it too).
-    main() prints the parameter devices after loading to confirm everything is on the GPU.
+    device_map has already put every weight on that GPU, so we skip the call for bitsandbytes
+    models only. Skipping it leaves the buffers behind: load_on_gpu() moves those.
     """
     from transformers import PreTrainedModel
     original_to = PreTrainedModel.to
@@ -61,6 +60,34 @@ def allow_noop_to_on_4bit_models() -> None:
         return original_to(self, *args, **kwargs)
 
     PreTrainedModel.to = to
+
+
+def move_buffers(model) -> None:
+    """Put every buffer on the device of the weights.
+
+    Non-persistent buffers (Llama's rotary position tables) are not in the checkpoint, so
+    device_map does not place them; they stay on the CPU and the first forward pass fails.
+    """
+    for module in model.modules():
+        for name, buf in module._buffers.items():
+            if buf is not None:
+                module._buffers[name] = buf.to(model.device)
+
+
+def load_on_gpu(model_path: str, precision: str):
+    """Load a LLaVA checkpoint completely on the GPU: (tokenizer, model, image_processor, name)."""
+    disable_torch_init()
+    allow_noop_to_on_4bit_models()
+    name = get_model_name_from_path(model_path)
+    tokenizer, model, image_processor, _ = load_pretrained_model(
+        model_path, None, name, load_4bit=(precision == "4bit"))  # change 1
+    move_buffers(model)
+    devices = sorted({str(t.device) for t in [*model.parameters(), *model.buffers()]})
+    print(f"model loaded ({precision}): parameters on {devices}, "
+          f"GPU memory {torch.cuda.memory_allocated() / 2**30:.1f} GB", flush=True)
+    if any(not d.startswith("cuda") for d in devices):
+        raise SystemExit("Part of the model is not on the GPU - stop and ask before continuing.")
+    return tokenizer, model, image_processor, name
 
 
 def get_chunk(lst, n, k):
@@ -80,16 +107,7 @@ def main(args) -> None:
     if not todo:
         return
 
-    disable_torch_init()
-    allow_noop_to_on_4bit_models()
-    name = get_model_name_from_path(args.model_path)
-    tokenizer, model, image_processor, _ = load_pretrained_model(
-        args.model_path, None, name, load_4bit=(args.precision == "4bit"))  # change 1
-    devices = sorted({str(p.device) for p in model.parameters()})
-    print(f"model loaded ({args.precision}): parameters on {devices}, "
-          f"GPU memory {torch.cuda.memory_allocated() / 2**30:.1f} GB", flush=True)
-    if any(not d.startswith("cuda") for d in devices):
-        raise SystemExit("Some weights are not on the GPU - stop and ask before continuing.")
+    tokenizer, model, image_processor, name = load_on_gpu(args.model_path, args.precision)
 
     with open(args.answers_file, "a") as f:
         for i, line in enumerate(todo, 1):

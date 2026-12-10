@@ -39,11 +39,9 @@ MODEL = "liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3"
 def main(args) -> None:
     from llava.constants import DEFAULT_IMAGE_TOKEN, IMAGE_TOKEN_INDEX
     from llava.conversation import conv_templates
-    from llava.mm_utils import get_model_name_from_path, process_images, tokenizer_image_token
-    from llava.model.builder import load_pretrained_model
-    from llava.utils import disable_torch_init
+    from llava.mm_utils import process_images, tokenizer_image_token
 
-    from scienceqa.run_sqa import allow_noop_to_on_4bit_models, get_chunk
+    from scienceqa.run_sqa import get_chunk, load_on_gpu
 
     questions = [json.loads(l) for l in open(args.questions) if l.strip()]
     if args.limit:
@@ -60,17 +58,8 @@ def main(args) -> None:
     if not todo:
         return
 
-    disable_torch_init()
-    allow_noop_to_on_4bit_models()
-    name = get_model_name_from_path(args.model_path)
-    tokenizer, model, image_processor, _ = load_pretrained_model(
-        args.model_path, None, name, load_4bit=(args.precision == "4bit"))
-    devices = sorted({str(p.device) for p in model.parameters()})
-    print(f"model loaded ({args.precision}): parameters on {devices}, "
-          f"GPU memory {torch.cuda.memory_allocated() / 2**30:.1f} GB, "
-          f"vision tower {model.config.mm_vision_tower}", flush=True)
-    if any(not d.startswith("cuda") for d in devices):
-        raise SystemExit("Some weights are not on the GPU - stop and ask before continuing.")
+    tokenizer, model, image_processor, name = load_on_gpu(args.model_path, args.precision)
+    print(f"vision tower {model.config.mm_vision_tower}", flush=True)
 
     with open(args.answers_file, "a") as f:
         for i, q in enumerate(todo, 1):
