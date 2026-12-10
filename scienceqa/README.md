@@ -264,7 +264,7 @@ cd -
 cat outputs/scienceqa_chunks/sqa_chunk*.jsonl > outputs/scienceqa_answers.jsonl
 python3 scienceqa/score_sqa.py --base-dir /tmp/sqa --result-file outputs/scienceqa_answers.jsonl \
     --authors-file /tmp/sqa/test_sqa_llava_lcs_558k_sqa_12e_vicuna_v1_3_13b.json \
-    --out-csv outputs/scienceqa_results.csv --expect images     # --expect all for the full test set
+    --out-csv outputs/scienceqa_results.csv --expect IMG     # --expect all for the full test set
 ```
 
 The first line of output must say **`Complete: all 2017 expected questions answered.`**

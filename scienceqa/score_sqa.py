@@ -72,11 +72,12 @@ def main() -> None:
     ap.add_argument("--result-file", required=True, help="jsonl from run_sqa.py")
     ap.add_argument("--authors-file", default=None, help="authors' published prediction json (optional)")
     ap.add_argument("--out-csv", default=None)
-    ap.add_argument("--expect", choices=["images", "all"], default=None,
-                    help="check that every test question (images = only those with an image) is answered")
+    ap.add_argument("--expect", choices=["all", "images"] + CATS[:-1], default=None,
+                    help="check that every test question (or every one in this category; images = IMG) is answered")
     args = ap.parse_args()
 
     problems = json.load(open(os.path.join(args.base_dir, "problems.json")))
+    test_ids = json.load(open(os.path.join(args.base_dir, "pid_splits.json")))["test"]
     preds, precisions = {}, set()
     for line in open(args.result_file):
         if line.strip():
@@ -88,8 +89,8 @@ def main() -> None:
         print(f"WARNING: answers mix precisions {sorted(precisions)} - don't mix runs.\n")
 
     if args.expect:
-        test_ids = json.load(open(os.path.join(args.base_dir, "pid_splits.json")))["test"]
-        expected = {pid for pid in test_ids if args.expect == "all" or problems[pid]["image"]}
+        column = {"all": "Avg", "images": "IMG"}.get(args.expect, args.expect)
+        expected = {pid for pid in test_ids if column in categories(problems[pid])}
         missing = expected - preds.keys()
         if missing:
             print(f"WARNING: {len(missing)} of {len(expected)} expected questions are MISSING "
@@ -110,6 +111,11 @@ def main() -> None:
     header = f"{'':<32}" + "".join(f"{c:>8}" for c in CATS)
     print(header)
     print(f"{'n (our questions)':<32}" + "".join(f"{rows[ours_name][c][1]:>8}" for c in CATS))
+    # A column may be compared with the paper only when every test question in it was answered
+    full = {c: sum(c in categories(problems[pid]) for pid in test_ids) for c in CATS}
+    complete = {c: rows[ours_name][c][1] == full[c] for c in CATS}
+    print(f"{'n (full test set)':<32}" + "".join(f"{full[c]:>8}" for c in CATS))
+    print(f"{'comparable with the paper?':<32}" + "".join(f"{'yes' if complete[c] else 'no':>8}" for c in CATS))
     for name, t in rows.items():
         print(f"{name:<32}" + "".join(f"{t[c][0]:>8.2f}" for c in CATS))
     print(f"{'Paper Table 7 (full test set)':<32}" + "".join(f"{PAPER[c]:>8.2f}" for c in CATS))
@@ -124,6 +130,8 @@ def main() -> None:
             w = csv.writer(f)
             w.writerow(["row"] + CATS)
             w.writerow(["n"] + [rows[ours_name][c][1] for c in CATS])
+            w.writerow(["n full test set"] + [full[c] for c in CATS])
+            w.writerow(["comparable with the paper"] + ["yes" if complete[c] else "no" for c in CATS])
             for name, t in rows.items():
                 w.writerow([name] + [round(t[c][0], 2) for c in CATS])
             w.writerow(["Paper Table 7 (full test set)"] + [PAPER[c] for c in CATS])
