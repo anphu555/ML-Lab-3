@@ -30,6 +30,8 @@ def main() -> None:
     ap.add_argument("--image-dir", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--name", required=True, help="prefix of the output files")
+    ap.add_argument("--condition", default="baseline", help="a prompt of textvqa/prompts.py")
+    ap.add_argument("--ocr-file", default=None)
     ap.add_argument("--people", type=int, default=1, help="how many people share the run")
     ap.add_argument("--me", type=int, default=0, help="your number: 0 .. people-1")
     ap.add_argument("--poll", type=float, default=10, help="seconds between checks")
@@ -51,7 +53,10 @@ def main() -> None:
         cmd = [sys.executable, "-u", str(RUNNER), "--precision", "4bit",
                "--questions", args.questions, "--image-dir", args.image_dir,
                "--answers-file", str(base.with_suffix(".jsonl")),
-               "--num-chunks", str(chunks), "--chunk-idx", str(idx)]
+               "--num-chunks", str(chunks), "--chunk-idx", str(idx),
+               "--condition", args.condition]
+        if args.ocr_file:
+            cmd += ["--ocr-file", args.ocr_file]
         with logs[gpu].open("w") as log:
             procs[gpu] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT,
                                           env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)})

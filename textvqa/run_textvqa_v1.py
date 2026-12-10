@@ -1,4 +1,4 @@
-"""Run LLaVA v1 (the paper's architecture) on TextVQA: the reproduction's "new dataset" evaluation.
+"""Run LLaVA v1 (the paper's architecture) on TextVQA with one of the prompts in textvqa/prompts.py.
 
 Model: liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3, the authors' general-purpose
 LLaVA v1 checkpoint (linear projector, CLIP ViT-L/14-336px, Vicuna-13B v1.3, LoRA already
@@ -11,8 +11,9 @@ Vicuna v1.3 (paper v0), LoRA fine-tuning (paper full fine-tuning).
 The RAW generated text is stored. Post-processing (if v1 answers in full sentences) is
 decided on the TRAIN smoke test and applied by score_textvqa.py, without rerunning the GPU.
 
-Prompt: the question + "Answer the question using a single word or phrase." (src/old/prompts.py,
-the same wording as the earlier LLaVA-1.5 runs). The image goes in at <image>, nothing else is added.
+--condition baseline (the default) is the reproduction's "new dataset" evaluation: the question +
+"Answer the question using a single word or phrase.". The other conditions add OCR text.
+The image goes in at <image>.
 
 Resumable. Example:
   python textvqa/run_textvqa_v1.py --questions DIR/questions.jsonl --image-dir DIR/images \
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root
 import torch  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from src.old.prompts import baseline  # noqa: E402
+from textvqa.prompts import CONDITIONS, NEEDS_OCR_FILE, build_prompt  # noqa: E402
 
 MODEL = "liuhaotian/llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3"
 
@@ -49,11 +50,24 @@ def main(args) -> None:
     questions = get_chunk(questions, args.num_chunks, args.chunk_idx)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.answers_file)), exist_ok=True)
+    ocr = {}
+    if args.condition in NEEDS_OCR_FILE:
+        if not args.ocr_file:
+            raise SystemExit(f"--condition {args.condition} needs --ocr-file (made by textvqa/ocr_precompute.py)")
+        ocr = {r["image_id"]: r for r in map(json.loads, open(args.ocr_file))}
+        missing = {q["image_id"] for q in questions} - ocr.keys()
+        if missing:
+            raise SystemExit(f"{args.ocr_file}: no OCR for {len(missing)} images, e.g. {sorted(missing)[:3]}")
+    prompts = {q["question_id"]: build_prompt(args.condition, q, ocr.get(q["image_id"])) for q in questions}
+
     done = set()
     if os.path.exists(args.answers_file):
-        done = {json.loads(l)["question_id"] for l in open(args.answers_file) if l.strip()}
+        for r in (json.loads(l) for l in open(args.answers_file) if l.strip()):
+            if prompts.get(r["question_id"], r["prompt"]) != r["prompt"]:
+                raise SystemExit(f"{args.answers_file} was made with a different prompt: use a new --answers-file")
+            done.add(r["question_id"])
     todo = [q for q in questions if q["question_id"] not in done]
-    print(f"textvqa chunk {args.chunk_idx}/{args.num_chunks}: {len(questions)} questions, {len(done)} already done, {len(todo)} to go",
+    print(f"textvqa {args.condition} chunk {args.chunk_idx}/{args.num_chunks}: {len(questions)} questions, {len(done)} already done, {len(todo)} to go",
           flush=True)
     if not todo:
         return
@@ -63,7 +77,7 @@ def main(args) -> None:
 
     with open(args.answers_file, "a") as f:
         for i, q in enumerate(todo, 1):
-            prompt = baseline(q["question"])
+            prompt = prompts[q["question_id"]]
             image = Image.open(os.path.join(args.image_dir, f"{q['image_id']}.jpg")).convert("RGB")
             images = process_images([image], image_processor, model.config)[0].unsqueeze(0).half().cuda()
 
@@ -81,7 +95,7 @@ def main(args) -> None:
             sec = round(time.time() - t0, 3)
 
             f.write(json.dumps({
-                "question_id": q["question_id"], "image_id": q["image_id"], "condition": "baseline",
+                "question_id": q["question_id"], "image_id": q["image_id"], "condition": args.condition,
                 "prompt": prompt, "prediction": text, "answers": q["answers"],
                 "model_id": name, "precision": args.precision, "seconds": sec,
                 "prompt_tokens": int(input_ids.shape[1]),
@@ -96,6 +110,8 @@ if __name__ == "__main__":
     ap.add_argument("--questions", required=True)
     ap.add_argument("--image-dir", required=True)
     ap.add_argument("--answers-file", required=True)
+    ap.add_argument("--condition", choices=CONDITIONS, default="baseline")
+    ap.add_argument("--ocr-file", default=None, help="OCR words, for " + " and ".join(NEEDS_OCR_FILE))
     ap.add_argument("--model-path", default=MODEL)
     ap.add_argument("--conv-mode", default="llava_v1")
     ap.add_argument("--max-new-tokens", type=int, default=64,

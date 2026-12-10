@@ -1,6 +1,6 @@
 # Design: layout OCR prompting on LLaVA v1
 
-Status: proposed 2026-12-10. Nothing here is implemented yet.
+Status: implemented 2026-12-10. Not yet run on a GPU.
 
 ## Question and conditions
 
@@ -36,8 +36,7 @@ only read it, and thresholds apply when the prompt is built, so tuning needs no 
 ## Modules (all in textvqa/)
 
 ```python
-# ocr_precompute.py: the only file that imports easyocr. Separate Kaggle run, resumable.
-# Passes the file path to EasyOCR and stops if a box falls outside the PIL image size (rotated image).
+# ocr_precompute.py: the only file that imports easyocr. Resumable.
 # Row: {"image_id", "width", "height", "seconds", "words": [{"text", "conf", "x0", "y0", "x1", "y1"}]}
 def main(questions: Path, image_dir: Path, out: Path) -> None: ...
 
@@ -59,7 +58,6 @@ Changes to existing files:
 - `run_textvqa_v1.py`: add `--condition` (default `baseline`) and `--ocr-file` (loaded once). Save the real
   condition name. Stop if a resumed file holds a different prompt for the same question.
 - `run_two_gpus.py`: pass both flags through. The notebook uses `--name val_<condition>`.
-- `score_textvqa.py`: add `--ids` so all conditions are scored on the same questions.
 - `src/old/`: unchanged, kept as the record of the LLaVA-1.5 appendix.
 
 ## Grouping fix
@@ -70,12 +68,19 @@ The old row test uses only the incoming word's height, so a tall word swallows s
 (`small2 HUGE`). New rule: join the nearest row if the centres differ by at most half of
 `min(word height, row median height)`.
 
-## Open decisions
+## Decisions (accepted by the user, 2026-12-10)
 
-- **Val questions per condition:** proposed 2,000 (`questions_2000.jsonl`) for all four, with the baseline also on
-  all 5,000 for the new-dataset result. Cut questions before conditions: without `easyocr_flat` a gain cannot
-  be credited to layout.
-- **Moving OCR results to the LLaVA notebook:** proposed: commit `ocr_val.jsonl` and `ocr_train50.jsonl`.
+- All four conditions are compared on `questions_2000.jsonl`. The baseline also covers all 5,000 (separate notebook).
+- OCR results are committed to `outputs/ocr/`, so nobody has to rerun OCR.
+
+## Changes made while implementing (not yet reviewed by the team)
+
+- EasyOCR reads the PIL-decoded RGB image, not the file path, so image rotation is handled as in LLaVA's input.
+- `keep()` also caps the OCR text at 1,200 tokens, dropping the least confident words first, so a dense page
+  cannot overflow v1's 2,048-token context.
+- OCR runs in the same notebook, before LLaVA, as its own process.
+- `score_textvqa.py` is unchanged. The new `compare_textvqa.py` scores all conditions on the same questions, with
+  bootstrap intervals for each paired difference.
 
 ## Risks to check on train50, before freezing
 

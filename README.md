@@ -27,14 +27,14 @@ are kept only as an appendix (does the method transfer to the newer version?).
 | New dataset: LLaVA v1 13B (fp16, original model) on TextVQA val, all 5,000 questions | `textvqa/` | L3-repro |
 | Metric: official VQA accuracy | `textvqa/score_textvqa.py` (uses `src/old/vqa_metric.py`) | L3-repro |
 | Appendix only: earlier LLaVA-1.5-7B (4-bit) runs | `src/old/llava_runner.py`, `src/old/prompts.py` | L3-repro |
-| Improvement (not started yet): layout-aware OCR prompting | `src/old/ocr.py`, `src/old/prompts.py` | L3-improve |
+| Improvement: layout-aware OCR prompting ([design](docs/layout_ocr_v1_design.md)) | `textvqa/` (`ocr_precompute.py`, `ocr_layout.py`, `prompts.py`, `compare_textvqa.py`) | L3-improve |
 
 ### Experiment design
 
 **Current phase: reproduction.** The original LLaVA v1 model, no OCR: ScienceQA test (paper's dataset) and
 TextVQA val (new dataset), prompt = question + "Answer the question using a single word or phrase."
 
-**Planned improvement (not started).** Prompt conditions on the **same** 5,000 TextVQA questions, same model:
+**Improvement.** Prompt conditions on the **same** 2,000 TextVQA val questions (seed 42), same model:
 
 1. `baseline` — question only (the reproduction run above).
 2. `rosetta_ocr` — question + TextVQA's bundled Rosetta OCR tokens. This is the LLaVA-1.5
@@ -59,7 +59,8 @@ TextVQA numbers are **not directly comparable** to the paper's ScienceQA/LLaVA-B
 
 - ScienceQA: [`notebooks/scienceqa_colab_a100.ipynb`](notebooks/scienceqa_colab_a100.ipynb) (Colab, A100)
 - TextVQA: [`notebooks/textvqa_kaggle_t4x2.ipynb`](notebooks/textvqa_kaggle_t4x2.ipynb) (Kaggle free tier, T4 x2)
-- Data for both: <https://www.kaggle.com/datasets/voanphu/llava-lab3-eval>
+- TextVQA with OCR prompts (the improvement): [`notebooks/textvqa_ocr_kaggle_t4x2.ipynb`](notebooks/textvqa_ocr_kaggle_t4x2.ipynb) (Kaggle, T4 x2)
+- Data for all: <https://www.kaggle.com/datasets/voanphu/llava-lab3-eval>
 
 ### Appendix only: earlier LLaVA-1.5 runs (Kaggle, GPU T4 ×1)
 
