@@ -1,0 +1,7 @@
+row,NAT,SOC,LAN,TXT,IMG,NO,G1-6,G7-12,Avg
+n,0,0,1100,39,44,1047,476,624,1100
+n full test set,2252,889,1100,2046,2017,1435,2724,1517,4241
+comparable with the paper,no,no,yes,no,no,no,no,no,no
+"Ours (4bit, greedy)",nan,nan,86.91,71.79,77.27,87.49,82.77,90.06,86.91
+"Authors' predictions, same ids",nan,nan,88.45,69.23,70.45,89.21,83.19,92.47,88.45
+Paper Table 7 (full test set),90.36,95.95,88.0,89.49,88.0,90.66,90.93,90.9,90.92
