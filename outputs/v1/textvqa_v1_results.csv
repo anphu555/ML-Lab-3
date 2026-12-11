@@ -1,0 +1,2 @@
+file,n,vqa_acc,contains_acc,avg_words,pct_long,sec,prompt_tokens,rule
+textvqa_v1_val.jsonl,5000,16.636,37.97,5.116,61.58,2.364354,62.8816,none

@@ -13,6 +13,8 @@ For every answers file it prints:
 smoke test, then keep it fixed for validation:
   none             raw text
   first_sentence   keep text up to the first newline or ". ", drop a trailing period
+  short_answer     pull the answer out of a full sentence: yes/no, else the quoted text, else what
+                   follows the verb ("The plane is numbered 34." -> "34")
 
 Example:
   python textvqa/score_textvqa.py OUT/textvqa_v1_*.jsonl --rule none
@@ -28,11 +30,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root
 
 from src.old.vqa_metric import normalize, vqa_accuracy  # noqa: E402
 
-RULES = ["none", "first_sentence"]
+RULES = ["none", "first_sentence", "short_answer"]
+VERB = re.compile(r"^.*?\b(?:is|are|was|were|says?|reads?|sells?)\s+", re.IGNORECASE)
+LEAD_IN = re.compile(r"^(?:called|named|numbered|labeled|marked|written|associated|located|made|from|for|by|in|on|at|to"
+                     r"|with|as|of|a|an|the)\s+", re.IGNORECASE)
+
+
+def short_answer(text: str) -> str:
+    text = text.strip().split("\n")[0].strip()
+    if m := re.match(r"(yes|no)\b", text, re.IGNORECASE):
+        return m[1]
+    if m := re.search(r'["\u201c](.+?)["\u201d]', text):
+        return m[1].strip().rstrip(".,")
+    text = text[:-1] if text.endswith(".") else text
+    answer = VERB.sub("", text, count=1)
+    if answer != text:
+        while (shorter := LEAD_IN.sub("", answer)) != answer:
+            answer = shorter
+    return answer.strip()
 
 
 def apply_rule(text: str, rule: str) -> str:
     text = text.strip()
+    if rule == "short_answer":
+        return short_answer(text)
     if rule == "first_sentence":
         text = re.split(r"\n|(?<=[^\d])\.\s", text, maxsplit=1)[0].strip()
         text = text[:-1] if text.endswith(".") else text

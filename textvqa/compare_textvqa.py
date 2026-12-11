@@ -1,7 +1,7 @@
 """Compare TextVQA conditions on the same questions (runs on any computer, no GPU).
 
-Prints VQA accuracy with a bootstrap 95% confidence interval, then the paired difference between every
-two files. A difference whose interval excludes 0 is significant. Whole images are resampled, because
+Prints VQA accuracy (after --rule) and the relaxed "contains" accuracy (raw text), each with a bootstrap 95%
+confidence interval and the paired difference between every two files. A difference whose interval excludes 0 is significant. Whole images are resampled, because
 several questions can share one image.
 
   python textvqa/compare_textvqa.py --questions questions_2000.jsonl --rule none \
@@ -47,9 +47,9 @@ def main() -> None:
 
     questions = [json.loads(l) for l in open(args.questions) if l.strip()]
     images = [q["image_id"] for q in questions]
-    acc = {}
+    scores = {"VQA accuracy": {}, "contains accuracy (raw text)": {}}
     print(f"{len(questions)} questions, rule = {args.rule}\n")
-    print(f"{'condition':<16}{'VQA acc':>8}   {'95% interval':<16}{'contains':>9}{'words':>7}{'s/q':>6}")
+    print(f"{'condition':<16}{'words':>7}{'s/q':>7}")
     for item in args.files:
         name, _, path = item.partition("=")
         rows = {r["question_id"]: r for r in map(json.loads, filter(str.strip, open(path)))}
@@ -57,20 +57,25 @@ def main() -> None:
         if missing:
             raise SystemExit(f"{name}: {len(missing)} of the {len(questions)} questions have no answer yet")
         rows = [rows[q["question_id"]] for q in questions]
-        preds = [apply_rule(r["prediction"], args.rule) for r in rows]
-        acc[name] = [100 * vqa_accuracy(p, r["answers"]) for p, r in zip(preds, rows)]
-        low, high = interval(acc[name], images, args.samples)
-        n = len(rows)
-        print(f"{name:<16}{sum(acc[name]) / n:>8.2f}   [{low:.2f}, {high:.2f}]  "
-              f"{100 * sum(contains_accuracy(p, r['answers']) for p, r in zip(preds, rows)) / n:>9.2f}"
-              f"{sum(len(p.split()) for p in preds) / n:>7.1f}{sum(r['seconds'] for r in rows) / n:>6.2f}")
+        raw = [r["prediction"] for r in rows]
+        scores["VQA accuracy"][name] = [
+            100 * vqa_accuracy(apply_rule(p, args.rule), r["answers"]) for p, r in zip(raw, rows)]
+        scores["contains accuracy (raw text)"][name] = [
+            100 * contains_accuracy(p, r["answers"]) for p, r in zip(raw, rows)]
+        print(f"{name:<16}{sum(len(p.split()) for p in raw) / len(rows):>7.1f}"
+              f"{sum(r['seconds'] for r in rows) / len(rows):>7.2f}")
 
-    print(f"\n{'difference':<32}{'points':>7}   {'95% interval':<18}{'better':>7}{'worse':>7}")
-    for a, b in itertools.combinations(acc, 2):
-        diff = [y - x for x, y in zip(acc[a], acc[b])]
-        low, high = interval(diff, images, args.samples)
-        print(f"{b + ' - ' + a:<32}{sum(diff) / len(diff):>+7.2f}   {f'[{low:+.2f}, {high:+.2f}]':<18}"
-              f"{sum(d > 0 for d in diff):>7}{sum(d < 0 for d in diff):>7}")
+    for metric, by_name in scores.items():
+        print(f"\n== {metric}\n{'condition':<32}{'mean':>7}   95% interval")
+        for name, values in by_name.items():
+            low, high = interval(values, images, args.samples)
+            print(f"{name:<32}{sum(values) / len(values):>7.2f}   [{low:.2f}, {high:.2f}]")
+        print(f"{'difference':<32}{'points':>7}   {'95% interval':<18}{'better':>7}{'worse':>7}")
+        for a, b in itertools.combinations(by_name, 2):
+            diff = [y - x for x, y in zip(by_name[a], by_name[b])]
+            low, high = interval(diff, images, args.samples)
+            print(f"{b + ' - ' + a:<32}{sum(diff) / len(diff):>+7.2f}   {f'[{low:+.2f}, {high:+.2f}]':<18}"
+                  f"{sum(d > 0 for d in diff):>7}{sum(d < 0 for d in diff):>7}")
 
 
 if __name__ == "__main__":
