@@ -1,0 +1,109 @@
+chunk 0/1: 1008 questions, 0 already done, 1008 to go
+/usr/local/lib/python3.13/dist-packages/huggingface_hub/file_download.py:949: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+You are using a model of type llava to instantiate a model of type llava_llama. This is not supported for all configurations of models and can yield errors.
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]Loading checkpoint shards:  33%|███▎      | 1/3 [00:39<01:18, 39.41s/it]Loading checkpoint shards:  67%|██████▋   | 2/3 [01:18<00:39, 39.11s/it]Loading checkpoint shards: 100%|██████████| 3/3 [01:42<00:00, 32.35s/it]Loading checkpoint shards: 100%|██████████| 3/3 [01:42<00:00, 34.21s/it]
+/usr/local/lib/python3.13/dist-packages/huggingface_hub/file_download.py:949: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+model loaded (4bit): parameters on ['cuda:0'], GPU memory 7.9 GB
+[chunk 0] 10/1008  last 15.02s
+[chunk 0] 20/1008  last 19.27s
+[chunk 0] 30/1008  last 43.8s
+[chunk 0] 40/1008  last 2.26s
+[chunk 0] 50/1008  last 10.58s
+[chunk 0] 60/1008  last 1.9s
+[chunk 0] 70/1008  last 38.45s
+[chunk 0] 80/1008  last 2.06s
+[chunk 0] 90/1008  last 1.81s
+[chunk 0] 100/1008  last 22.39s
+[chunk 0] 110/1008  last 36.8s
+[chunk 0] 120/1008  last 11.03s
+[chunk 0] 130/1008  last 16.21s
+[chunk 0] 140/1008  last 18.47s
+[chunk 0] 150/1008  last 19.91s
+[chunk 0] 160/1008  last 21.74s
+[chunk 0] 170/1008  last 34.98s
+[chunk 0] 180/1008  last 15.69s
+[chunk 0] 190/1008  last 1.51s
+[chunk 0] 200/1008  last 3.62s
+[chunk 0] 210/1008  last 4.96s
+[chunk 0] 220/1008  last 10.36s
+[chunk 0] 230/1008  last 14.11s
+[chunk 0] 240/1008  last 27.02s
+[chunk 0] 250/1008  last 18.86s
+[chunk 0] 260/1008  last 17.25s
+[chunk 0] 270/1008  last 22.31s
+[chunk 0] 280/1008  last 10.49s
+[chunk 0] 290/1008  last 34.16s
+[chunk 0] 300/1008  last 2.3s
+[chunk 0] 310/1008  last 8.69s
+[chunk 0] 320/1008  last 15.82s
+[chunk 0] 330/1008  last 2.09s
+[chunk 0] 340/1008  last 4.57s
+[chunk 0] 350/1008  last 16.92s
+[chunk 0] 360/1008  last 19.42s
+[chunk 0] 370/1008  last 14.94s
+[chunk 0] 380/1008  last 10.37s
+[chunk 0] 390/1008  last 35.45s
+[chunk 0] 400/1008  last 2.12s
+[chunk 0] 410/1008  last 1.91s
+[chunk 0] 420/1008  last 22.45s
+[chunk 0] 430/1008  last 24.34s
+[chunk 0] 440/1008  last 2.0s
+[chunk 0] 450/1008  last 22.82s
+[chunk 0] 460/1008  last 42.13s
+[chunk 0] 470/1008  last 2.17s
+[chunk 0] 480/1008  last 2.15s
+[chunk 0] 490/1008  last 39.95s
+[chunk 0] 500/1008  last 21.83s
+[chunk 0] 510/1008  last 1.91s
+[chunk 0] 520/1008  last 16.36s
+[chunk 0] 530/1008  last 6.15s
+[chunk 0] 540/1008  last 15.84s
+[chunk 0] 550/1008  last 20.97s
+[chunk 0] 560/1008  last 7.89s
+[chunk 0] 570/1008  last 16.0s
+[chunk 0] 580/1008  last 22.28s
+[chunk 0] 590/1008  last 2.32s
+[chunk 0] 600/1008  last 24.27s
+[chunk 0] 610/1008  last 21.82s
+[chunk 0] 620/1008  last 21.85s
+[chunk 0] 630/1008  last 2.08s
+[chunk 0] 640/1008  last 10.57s
+[chunk 0] 650/1008  last 19.4s
+[chunk 0] 660/1008  last 15.34s
+[chunk 0] 670/1008  last 2.17s
+[chunk 0] 680/1008  last 56.32s
+[chunk 0] 690/1008  last 2.09s
+[chunk 0] 700/1008  last 24.41s
+[chunk 0] 710/1008  last 22.04s
+[chunk 0] 720/1008  last 10.58s
+[chunk 0] 730/1008  last 20.86s
+[chunk 0] 740/1008  last 3.66s
+[chunk 0] 750/1008  last 17.98s
+[chunk 0] 760/1008  last 3.67s
+[chunk 0] 770/1008  last 1.93s
+[chunk 0] 780/1008  last 21.19s
+[chunk 0] 790/1008  last 30.01s
+[chunk 0] 800/1008  last 21.35s
+[chunk 0] 810/1008  last 1.91s
+[chunk 0] 820/1008  last 5.92s
+[chunk 0] 830/1008  last 2.42s
+[chunk 0] 840/1008  last 1.99s
+[chunk 0] 850/1008  last 18.46s
+[chunk 0] 860/1008  last 3.77s
+[chunk 0] 870/1008  last 23.45s
+[chunk 0] 880/1008  last 22.29s
+[chunk 0] 890/1008  last 16.12s
+[chunk 0] 900/1008  last 2.26s
+[chunk 0] 910/1008  last 12.8s
+[chunk 0] 920/1008  last 22.18s
+[chunk 0] 930/1008  last 20.51s
+[chunk 0] 940/1008  last 32.08s
+[chunk 0] 950/1008  last 27.41s
+[chunk 0] 960/1008  last 2.17s
+[chunk 0] 970/1008  last 11.82s
+[chunk 0] 980/1008  last 18.81s
+[chunk 0] 990/1008  last 12.14s
+[chunk 0] 1000/1008  last 3.65s
+[chunk 0] 1008/1008  last 3.62s
