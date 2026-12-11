@@ -8,8 +8,7 @@
                 in reading order with coarse positions (top/middle/bottom, left/center/right),
                 so the model knows WHERE each piece of text is.
 
-TODO (L3-improve): finalise the layout_ocr wording on ~50 questions from the TRAIN split
-(never tune on the evaluation subset), then freeze it before running the 1,000-question eval.
+
 """
 SHORT_ANSWER = "Answer the question using a single word or phrase."
 
