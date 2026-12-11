@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 data/images/
 *.pdf
+/data/
+/runs/

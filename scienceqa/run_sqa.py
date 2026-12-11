@@ -1,7 +1,6 @@
 """Run the authors' ScienceQA checkpoint on a set of ScienceQA questions.
 
-This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with these changes
-(list them in the report):
+This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with these changes:
 
   1. Precision option: --precision 4bit (NF4, for 16 GB GPUs such as the T4, where the 13B
      model does not fit in fp16) or --precision fp16 (needs ~27 GB, e.g. an A100; this is
@@ -10,7 +9,7 @@ This is the authors' llava/eval/model_vqa_science.py (haotian-liu/LLaVA) with th
      (random sampling); greedy makes our run repeatable.
   3. Resume: question ids already in the answers file are skipped, so a Kaggle session that
      times out can be restarted with the same command. (The original overwrites the file.)
-  4. Prints seconds per question so we can report the runtime.
+  4. Prints seconds per question to measure the runtime.
   5. A compatibility fix (load_on_gpu) because the newer `accelerate` on Kaggle and Colab
      clashes with the repo's transformers 4.37.2 when loading 4-bit models.
 

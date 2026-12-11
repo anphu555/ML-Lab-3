@@ -35,7 +35,7 @@ def main() -> None:
     reader = easyocr.Reader(["en"])
     with out.open("a") as f:
         for n, image_id in enumerate(todo, 1):
-            # decoded exactly like run_textvqa_v1.py, so positions match the image LLaVA sees
+            # decoded like in run_textvqa_v1.py; positions refer to the full image, before CLIP's center crop
             image = Image.open(Path(args.image_dir) / f"{image_id}.jpg").convert("RGB")
             t0 = time.time()
             words = []

@@ -1,13 +1,20 @@
-torch>=2.4
-transformers>=4.45
-accelerate>=0.33
-bitsandbytes>=0.43
-datasets>=3.0
+# Versions used for the reported runs (full list: outputs/*/*_env.txt). Python 3.12 or 3.13, CUDA GPU.
+# The authors' LLaVA code is installed separately, see README.md. Scoring saved answers needs none of these.
+torch
+torchvision
+transformers==4.37.2
+accelerate
+bitsandbytes
+sentencepiece
+shortuuid
+einops==0.6.1
+einops-exts==0.0.4
+timm==0.6.13
+fire
+protobuf
+requests
 pillow
-easyocr
-pandas
 numpy
-scipy
-matplotlib
-sentencepiece>=0.1.99
-protobuf>=3.20
+easyocr==1.7.2
+datasets
+kagglehub

@@ -6,7 +6,6 @@ session that times out can simply be restarted.
 Usage (on a GPU):
     python -m src.run_textvqa --condition baseline
     python -m src.run_textvqa --condition rosetta_ocr
-    python -m src.run_textvqa --condition layout_ocr
     python -m src.run_textvqa --score            # print accuracy table for all finished runs
 """
 import argparse
@@ -37,11 +36,7 @@ def run(condition: str) -> None:
     with out.open("a") as f:
         for q in todo:
             img_path = ROOT / "data" / "images" / f"{q['image_id']}.jpg"
-            extra = {}
-            if condition == "layout_ocr":
-                from src.ocr import cached_ocr_lines
-                extra["ocr_lines"] = cached_ocr_lines(q["image_id"], img_path)
-            prompt = make_prompt(q["question"], ocr_tokens=q["ocr_tokens"], **extra)
+            prompt = make_prompt(q["question"], ocr_tokens=q["ocr_tokens"])
             t0 = time.time()
             pred = runner.answer(Image.open(img_path).convert("RGB"), prompt)
             f.write(json.dumps({

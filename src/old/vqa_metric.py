@@ -4,7 +4,7 @@ A prediction scores min(1, #annotators who gave that answer / 3), averaged over
 the 10 leave-one-annotator-out subsets of the 10 ground-truth answers. Answers are
 normalised first (lower-case, punctuation, articles, number words, contractions).
 Port of the normalisation in the official VQA evaluation script
-(github.com/GT-Vision-Lab/VQA, vqaEval.py) — cite it in the report.
+(github.com/GT-Vision-Lab/VQA, vqaEval.py).
 """
 import re
 

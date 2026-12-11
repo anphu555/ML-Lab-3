@@ -5,7 +5,7 @@ LLaVA v1 checkpoint (linear projector, CLIP ViT-L/14-336px, Vicuna-13B v1.3, LoR
 merged). Loaded with the authors' own code (haotian-liu/LLaVA), exactly like
 scienceqa/run_sqa.py: same conversation template (llava_v1), same <image> handling.
 
-Differences from the paper's model to state in the report: 336px vision encoder (paper 224px),
+Differences from the paper's model: 336px vision encoder (paper 224px),
 Vicuna v1.3 (paper v0), LoRA fine-tuning (paper full fine-tuning).
 
 The RAW generated text is stored. Post-processing (if v1 answers in full sentences) is
