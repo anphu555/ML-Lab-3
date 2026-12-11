@@ -1,0 +1,526 @@
+% !TEX program = xelatex
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\setmonofont{TeX Gyre Cursor}[Scale=0.88]
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{flafter}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\hbadness=10000
+\emergencystretch=2em
+\newcommand{\includeorplaceholder}[2]{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}{%
+    \fbox{\parbox[c][0.18\textheight][c]{\dimexpr#1-2\fboxsep-2\fboxrule\relax}{\centering\small Thiếu hình: \texttt{\detokenize{#2}}}}%
+  }%
+}
+
+
+% ---- Khung viết bài ----
+% \todo{...}: việc cần viết (cam). \pending{...}: số liệu chưa có (đỏ).
+% Đổi \drafttrue thành \draftfalse để ẩn \todo; \pending luôn hiện để không nộp nhầm ô trống.
+% Dòng "% [§...]" cho biết mục đó đáp ứng yêu cầu nào của đề. "% [src]" cho biết số liệu lấy từ đâu.
+\usepackage{multirow}
+\newif\ifdraft \drafttrue
+\newcommand{\todo}[1]{\ifdraft\par\noindent{\small\color{orange!70!black}\(\triangleright\)~#1\par}\fi}
+\newcommand{\pending}[1][?]{\textcolor{red}{\textbf{#1}}}
+
+\begin{document}
+
+\title{Tái hiện LLaVA và cải thiện khả năng đọc chữ\\bằng prompt OCR có thông tin bố cục}
+
+\author{
+\IEEEauthorblockN{Võ An Phú}
+\IEEEauthorblockA{\textit{Khoa Công nghệ Thông tin}\\
+\textit{ĐH Khoa học Tự nhiên, ĐHQG-HCM}\\
+{\footnotesize 24127494@student.hcmus.edu.vn}}
+\and
+\IEEEauthorblockN{Nguyễn Tuấn An}
+\IEEEauthorblockA{\textit{Khoa Công nghệ Thông tin}\\
+\textit{ĐH Khoa học Tự nhiên, ĐHQG-HCM}\\
+{\footnotesize 24127011@student.hcmus.edu.vn}}
+\and
+\IEEEauthorblockN{Nguyễn Hoàng Tiến}
+\IEEEauthorblockA{\textit{Khoa Công nghệ Thông tin}\\
+\textit{ĐH Khoa học Tự nhiên, ĐHQG-HCM}\\
+{\footnotesize 24127308@student.hcmus.edu.vn}}
+\and
+\IEEEauthorblockN{Nguyễn Hải Nam}
+\IEEEauthorblockA{\textit{Khoa Công nghệ Thông tin}\\
+\textit{ĐH Khoa học Tự nhiên, ĐHQG-HCM}\\
+{\footnotesize 24127088@student.hcmus.edu.vn}}
+\and
+\IEEEauthorblockN{Phạm Đinh Gia Khánh}
+\IEEEauthorblockA{\textit{Khoa Công nghệ Thông tin}\\
+\textit{ĐH Khoa học Tự nhiên, ĐHQG-HCM}\\
+{\footnotesize 24127420@student.hcmus.edu.vn}}
+}
+
+\maketitle
+
+\begin{center}
+\textbf{Bảng thành viên}\par
+\smallskip
+\footnotesize
+\begin{tabular}{p{1.05cm}>{\raggedright}p{1.8cm}p{2.7cm}p{1.2cm}}
+\toprule
+\textbf{MSSV} & \textbf{Họ tên} & \textbf{Phụ trách} & \textbf{Đóng góp} \tabularnewline
+\midrule
+24127011 & Nguyễn Tuấn An & Thí nghiệm ScienceQA SOC & \pending \tabularnewline
+24127088 & Nguyễn Hải Nam & Cải thiện và chạy thực nghiệm tập TextVQA  & \pending \tabularnewline
+24127308 & Nguyễn Hoàng Tiến & \pending & \pending \tabularnewline
+24127420 & Phạm Đinh Gia Khánh & \pending & \pending \tabularnewline
+24127494 & Võ An Phú & \pending & \pending \tabularnewline
+\bottomrule
+\end{tabular}
+\end{center}
+
+% [§4] Viết cuối cùng.
+\begin{abstract}
+Bài toán hỏi đáp theo chỉ dẫn thị giác yêu cầu mô hình kết hợp nội dung ảnh với câu hỏi bằng ngôn ngữ để tạo câu trả lời phù hợp. Bài báo \emph{Visual Instruction Tuning} giới thiệu LLaVA, kết nối bộ mã hóa ảnh CLIP với mô hình ngôn ngữ Vicuna và dùng dữ liệu chỉ dẫn ảnh--ngôn ngữ do GPT-4 tạo để huấn luyện trợ lý đa phương thức. Trong bài làm này, nhóm phân tích phương pháp và luồng mã nguồn, đồng thời đánh giá checkpoint LLaVA công khai mà không huấn luyện lại mô hình. Trên bốn cột đánh giá đầy đủ của tập kiểm tra ScienceQA gồm SOC (889 câu), LAN (1.100 câu), IMG (2.017 câu) và NO (1.435 câu), mô hình tái hiện ở độ chính xác đạt lần lượt 94,38\%, 86,91\%, 87,85\% và 89,62\%; trên tập kiểm định TextVQA gồm 5.000 câu, đường cơ sở không dùng OCR đạt VQA accuracy 30,23 (16,64 nếu không rút câu trả lời ngắn). Nhóm đề xuất bổ sung văn bản OCR đã gom theo dòng đọc và gắn nhãn vị trí vào prompt, đồng thời so sánh với các prompt OCR dạng danh sách phẳng. Đề xuất đạt 34,09, cao hơn đường cơ sở 3,87 điểm (khoảng tin cậy 95\%: 2,67 đến 5,04). Tuy nhiên, với cùng các từ OCR, thêm bố cục làm giảm 1,83 điểm so với danh sách phẳng, nên phần cải thiện đến từ chữ OCR chứ không phải từ bố cục.
+\end{abstract}
+
+\begin{IEEEkeywords}
+mô hình đa phương thức, visual instruction tuning, LLaVA, visual question answering, OCR, TextVQA
+\end{IEEEkeywords}
+
+%======================================================================
+\section{Giới thiệu}\label{sec:intro}
+% [§3.1.1] bài toán, vì sao dùng học máy, learning setting
+\subsection{Bài toán}
+Bài toán hỏi đáp thị giác theo chỉ dẫn nhận đầu vào gồm một ảnh và câu hỏi hoặc yêu cầu bằng ngôn ngữ, rồi sinh câu trả lời bằng văn bản. Chẳng hạn, để hỗ trợ người dùng đọc biển báo trong ảnh, hệ thống cần vừa nhận biết nội dung thị giác vừa xác định phần thông tin liên quan đến câu hỏi. Bài toán khó được giải quyết bằng các luật cố định vì ảnh, cách diễn đạt câu hỏi và quan hệ giữa chúng đa dạng; do đó, mô hình cần học biểu diễn và ánh xạ từ dữ liệu thay vì dựa vào một tập quy tắc viết tay.
+
+Trong thiết lập của LLaVA, mô hình được huấn luyện có giám sát trên các bộ ba gồm ảnh, chỉ dẫn và câu trả lời, với mục tiêu dự đoán tự hồi quy các token của câu trả lời theo điều kiện ảnh và ngữ cảnh hội thoại. Quy trình huấn luyện trong bài báo có hai giai đoạn: căn chỉnh đặc trưng thị giác với không gian ngôn ngữ, sau đó tinh chỉnh mô hình trên dữ liệu chỉ dẫn đa phương thức. Khác với quy trình đó, nhóm sử dụng checkpoint đã huấn luyện để tái hiện đánh giá và khảo sát prompt; nhóm không huấn luyện lại LLaVA.
+
+\begin{figure}[!t]
+\centering
+\includeorplaceholder{\columnwidth}{figures/example_io.png}
+\caption{Ví dụ đầu vào là ảnh và câu hỏi, đầu ra là câu trả lời của mô hình.}
+\label{fig:io}
+\end{figure}
+
+% [§3.1.2--3.1.4] thông tin bài báo và lý do chọn
+\subsection{Bài báo được chọn}
+Nhóm chọn bài \emph{Visual Instruction Tuning} của Haotian Liu, Chunyuan Li, Qingyang Wu và Yong Jae Lee, công bố tại NeurIPS 2023~\cite{llava}. Bài báo nghiên cứu cách mở rộng instruction tuning từ mô hình ngôn ngữ sang mô hình đa phương thức: dùng GPT-4 để tạo dữ liệu chỉ dẫn ảnh--ngôn ngữ, rồi kết nối bộ mã hóa thị giác CLIP với bộ giải mã ngôn ngữ Vicuna. Tác giả báo cáo LLaVA đạt 85,1\% điểm tương đối so với GPT-4 trên LLaVA-Bench (COCO); trên ScienceQA, LLaVA đạt 90,92\% accuracy và cấu hình kết hợp LLaVA với GPT-4 đạt 92,53\%~\cite{llava}. Nhóm chọn công trình này vì bài báo trình bày rõ dữ liệu, kiến trúc và đánh giá, đồng thời mã nguồn cùng checkpoint công khai cho phép khảo sát quy trình suy luận và các giới hạn của mô hình.
+
+% [§3.4 Important] đóng góp của nhóm phải tách bạch
+\subsection{Đóng góp của nhóm}
+Phần tái hiện của nhóm gồm phân tích mã nguồn và đánh giá checkpoint trên nhóm subject SOC và LAN của ScienceQA; nhóm cũng tiến hành đánh giá một tập khác là TextVQA, một bộ dữ liệu đánh giá khả năng đọc chữ trong ảnh~\cite{textvqa}. Hướng cải thiện được khảo sát là bổ sung OCR vào prompt theo thứ tự đọc, gom các từ thành dòng và gắn nhãn vùng vị trí trên lưới \(3\times3\); giả thuyết là thông tin cấu trúc này có thể hữu ích hơn danh sách OCR phẳng. Để tách ảnh hưởng của OCR và cách biểu diễn bố cục, bài làm thiết kế đối chiếu giữa prompt cơ sở, Rosetta OCR, EasyOCR dạng phẳng và EasyOCR có bố cục;
+
+Nhóm sử dụng lại mã nguồn và checkpoint LLaVA, EasyOCR~\cite{easyocr}, cùng token Rosetta. Phần đóng góp riêng của nhóm là quy tắc gom dòng và gán nhãn vị trí, cách tổ chức phép so sánh bốn điều kiện, và phân tích kết quả theo từng loại câu hỏi.
+
+%======================================================================
+\section{Công trình liên quan}\label{sec:related}
+% [§3.2.2]
+\subsection{Instruction tuning và mô hình đa phương thức}
+Instruction tuning giúp mô hình ngôn ngữ lớn (LLM) làm theo yêu cầu được diễn đạt bằng ngôn ngữ (theo cách hỏi và đáp) thay vì chỉ huấn luyện thuần bằng văn bản. InstructGPT ~\cite{instructgpt} là một ví dụ tiêu biểu: mô hình được tinh chỉnh từ phản hồi của con người để phù hợp hơn với chỉ dẫn và ý định người dùng. Vicuna ~\cite{vicuna} tiếp nối hướng này bằng cách tinh chỉnh LLaMA~\cite{llama} trên các hội thoại được chia sẻ từ người dùng, tạo một mô hình hội thoại mở mà LLaVA sử dụng làm bộ giải mã ngôn ngữ. Tuy nhiên, các phương pháp này chủ yếu xử lý ngôn ngữ; chúng chưa giải quyết trực tiếp việc nối nội dung ảnh với chỉ dẫn.
+
+Các mô hình đa phương thức giải quyết điểm này bằng những cách kết nối thị giác--ngôn ngữ khác nhau. Flamingo ~\cite{flamingo} kết hợp bộ mã hóa thị giác và mô hình ngôn ngữ đã huấn luyện với các thành phần trung gian để xử lý chuỗi đầu vào đan xen ảnh và văn bản, hướng đến học ít mẫu. BLIP-2 ~\cite{blip2} dùng Q-Former làm cầu nối giữa bộ mã hóa ảnh đóng băng và LLM đóng băng, qua hai giai đoạn tiền huấn luyện; LLaMA-Adapter ~\cite{llamaadapter} tập trung vào tinh chỉnh tiết kiệm tham số bằng các adapter và cơ chế attention khởi tạo bằng không. Khác với các hướng trên, LLaVA ~\cite{llava} nhấn mạnh dữ liệu instruction-following đa phương thức: GPT-4 tạo chỉ dẫn từ thông tin ảnh, sau đó mô hình kết nối đặc trưng CLIP với Vicuna và được tinh chỉnh trên dữ liệu này. Trong đánh giá ScienceQA của bài báo, các phương pháp đối chiếu gồm GPT-3.5 (có và không có chain-of-thought), LLaMA-Adapter và MM-CoT; bài báo cũng so sánh định tính đầu ra của LLaVA với BLIP-2 và OpenFlamingo trên ví dụ thị giác~\cite{llava}.
+
+\todo{Instruction tuning cho ngôn ngữ: InstructGPT~\cite{instructgpt}, Vicuna~\cite{vicuna}.}
+\todo{Mô hình đa phương thức: Flamingo~\cite{flamingo}, BLIP-2~\cite{blip2}, LLaMA-Adapter~\cite{llamaadapter}. LLaVA khác ở đâu? Phương pháp nào được dùng làm đối chứng trong bài báo?}
+\subsection{Hỏi đáp trên ảnh có chữ}
+TextVQA là bài toán hỏi đáp trên ảnh chứa chữ trong môi trường tự nhiên; để trả lời, mô hình thường phải vừa nhận diện từ trong ảnh vừa kết hợp chúng với ngữ cảnh câu hỏi~\cite{textvqa}. Rosetta là một hệ thống OCR quy mô lớn gồm các thành phần phát hiện vùng chữ và nhận dạng ký tự, có thể cung cấp văn bản được nhận diện làm tín hiệu bổ sung cho mô hình hỏi đáp~\cite{rosetta}. Hướng này đặc biệt phù hợp khi chữ nhỏ hoặc ảnh bị thu nhỏ khiến bộ mã hóa thị giác khó giữ lại chi tiết ký tự. EasyOCR là một hệ thống OCR khác mới hơn Rosetta và sẽ được dùng để so sánh với Rosetta. \cite{easyocr}.
+
+\todo{TextVQA~\cite{textvqa}, Rosetta~\cite{rosetta}. LLaVA-1.5~\cite{llava15} đã đưa token Rosetta vào prompt: đây là công trình trước, \textbf{không} phải đóng góp của nhóm.}
+
+%======================================================================
+\section{Phương pháp}\label{sec:method}
+\subsection{Mô hình LLaVA}\label{sec:llava}
+% [§3.2.1, §3.2.3]
+\subsubsection{Ý tưởng chính}
+Ý tưởng cốt lõi của LLaVA là đưa thông tin thị giác vào mô hình ngôn ngữ lớn để mô hình có thể làm theo chỉ dẫn về ảnh bằng cùng giao diện hội thoại. Với ảnh và câu hỏi đầu vào, CLIP trích xuất đặc trưng thị giác; một ma trận chiếu biến đổi đặc trưng này thành các embedding mà Vicuna có thể tiếp nhận. Vicuna sau đó xử lý biểu diễn ảnh cùng chuỗi chỉ dẫn và sinh câu trả lời. Nhờ tinh chỉnh bộ kết nối thị giác--ngôn ngữ và mô hình ngôn ngữ trên các chỉ dẫn có điều kiện theo ảnh, LLaVA hướng tới một trợ lý đa phương thức thống nhất thay vì ghép các hệ thống riêng cho từng tác vụ~\cite{clip,llava}.
+\todo{Giải thích ý tưởng cốt lõi: kết nối bộ mã hóa thị giác CLIP với LLM Vicuna bằng ma trận chiếu; mô hình nhận ảnh và chỉ dẫn rồi sinh câu trả lời trong một kiến trúc thống nhất.}
+\subsubsection{Kiến trúc}
+Với ảnh đầu vào \(X_v\), bộ mã hóa thị giác CLIP ViT-L/14 tạo đặc trưng \(Z_v=g(X_v)\). Ma trận chiếu (projection matrix) \(W\) biến đổi các đặc trưng này sang không gian embedding của Vicuna (giúp kết nối embedding ảnh sang LLM), tạo biểu diễn thị giác \(H_v\). Vicuna \(f_\phi\) nhận biểu diễn ảnh cùng chuỗi chỉ dẫn, suy luận và sinh câu trả lời; trong huấn luyện của bài báo, trọng số bộ mã hóa thị giác (CLIP) được giữ cố định. Luồng xử lý này được minh họa ở Hình~\ref{fig:arch}~\cite{clip,llava}.
+\todo{CLIP ViT-L/14~\cite{clip} (đóng băng) \(\to\) ma trận chiếu \(W\) \(\to\) Vicuna \(f_\phi\). Giải thích từng ký hiệu.}
+\begin{equation}
+H_v = W \cdot Z_v, \qquad Z_v = g(X_v)
+\label{eq:proj}
+\end{equation}
+\begin{figure}[!t]
+\centering
+\includeorplaceholder{\columnwidth}{figures/llava_arch.png}
+\caption{Kiến trúc LLaVA ~\cite{llava}.}
+\label{fig:arch}
+\end{figure}
+
+% \begin{figure}[!t]
+% \centering
+% \includeorplaceholder{\columnwidth}{figures/llava_example.png}
+% \caption{Ví dụ LLaVA tạo mã HTML/JS cho website tương tác từ bản phác thảo của người dùng (Hình 2 trong bài báo gốc); trích từ~\cite{llava}.}
+% \label{fig:llava-example}
+% \end{figure}
+
+\subsubsection{Hàm mục tiêu}
+\todo{Giải thích: chỉ tính loss trên câu trả lời của assistant và token dừng.}
+\begin{equation}
+p(X_a \mid X_v, X_{\mathrm{instruct}}) = \prod_{i=1}^{L} p_\theta\left(x_i \mid X_v, X_{\mathrm{instruct},<i}, X_{a,<i}\right)
+\label{eq:loss}
+\end{equation}
+Phương trình~\ref{eq:loss} mô tả xác suất sinh chuỗi câu trả lời \(X_a\) có độ dài \(L\), với mỗi token được dự đoán dựa trên ảnh, chỉ dẫn và các token câu trả lời đã sinh trước đó. Khi huấn luyện, mô hình tối đa hóa log-likelihood (tương đương tối thiểu hóa cross-entropy) trên các token câu trả lời của assistant và token kết thúc; token chỉ dẫn đóng vai trò ngữ cảnh, không phải mục tiêu dự đoán~\cite{llava}.
+\subsubsection{Huấn luyện hai giai đoạn}
+Giai đoạn 1 dùng 595K cặp ảnh--chú thích đã lọc từ CC3M để căn chỉnh đặc trưng ảnh với embedding ngôn ngữ; CLIP và Vicuna đều đóng băng, chỉ cập nhật ma trận chiếu \(W\). Giai đoạn này kéo dài 1 epoch, learning rate \(2\times10^{-3}\), batch size 128. Ở giai đoạn 2, CLIP tiếp tục được đóng băng còn \(W\) và tham số Vicuna \(\phi\) được tinh chỉnh trên dữ liệu đa phương thức: LLaVA-Instruct-158K cho chatbot trong 3 epochs với learning rate \(2\times10^{-5}\) và batch size 32; ScienceQA là một thiết lập tinh chỉnh riêng. Cả hai giai đoạn dùng Adam không weight decay và lịch learning rate cosine với warmup ratio 3\%. Thí nghiệm chạy trên 8 GPU A100; thời gian được báo cáo lần lượt khoảng 4 giờ cho CC-595K, 10 giờ cho LLaVA-Instruct-158K và 4 giờ cho ScienceQA. Trong phần tái hiện ScienceQA, nhóm chỉ chạy suy luận với checkpoint công khai đã được tinh chỉnh trên ScienceQA; nhóm không tự huấn luyện lại mô hình~\cite{llava}.
+\todo{Giai đoạn 1: chỉ học \(\theta = W\) trên 595K cặp CC3M. Giai đoạn 2: học \(\theta = \{W, \phi\}\); CLIP luôn đóng băng. Nói rõ nhóm chỉ chạy suy luận, không huấn luyện lại.}
+
+\subsection{Cài đặt và luồng thực thi}\label{sec:code}
+% [§3.3.1, §3.3.2]
+Luồng ở Hình~\ref{fig:flow} là quy trình đánh giá suy luận của nhóm, không phải quá trình huấn luyện trong bài báo. Bộ chuẩn bị dữ liệu đóng gói mẫu cùng đường dẫn ảnh và câu hỏi; với checkpoint 336px được dùng trong thí nghiệm, ảnh được tiền xử lý về \(336\times336\) và mã hóa thành 576 token thị giác. Bộ tạo prompt ghép các token ảnh với câu hỏi (và, ở các điều kiện OCR, văn bản nhận diện được); mô hình giải mã tham lam để tạo câu trả lời, sau đó lưu dự đoán theo từng mẫu trong JSONL để các script chấm điểm đối chiếu với đáp án chuẩn. Riêng các thí nghiệm TextVQA, OCR được tiền tính bằng EasyOCR, lưu từ nhận diện cùng confidence và bounding box; các bước gom dòng, gán vị trí và tạo bốn dạng prompt được tách thành module riêng. Cách đưa OCR vào prompt là điều kiện so sánh kế thừa từ các nghiên cứu trước, còn biểu diễn theo dòng và vị trí là phần nhóm khảo sát~\cite{llava,llava15,easyocr}.
+\todo{Đi theo Hình~\ref{fig:flow}: đọc dữ liệu \(\to\) tiền xử lý ảnh 336\(\times\)336 \(\to\) 576 token ảnh \(\to\) prompt \(\to\) giải mã tham lam \(\to\) jsonl \(\to\) chấm điểm. Nêu định dạng vào/ra.}
+\begin{figure}[!t]
+\centering
+\includeorplaceholder{\columnwidth}{figures/code_flow.png}
+\caption{Luồng thực thi của mã nguồn.}
+\label{fig:flow}
+\end{figure}
+\begin{table}[!t]
+\centering
+\caption{Các thành phần chính của mã nguồn}
+\label{tab:modules}
+\footnotesize
+\begin{tabular}{@{}p{0.41\columnwidth}p{0.51\columnwidth}@{}}
+\toprule
+\textbf{Tệp} & \textbf{Vai trò} \\
+\midrule
+\texttt{data\_prep/ prepare\_eval\_data.py} & Tải và đóng gói dữ liệu đánh giá \\
+\texttt{scienceqa/run\_sqa.py} & Sinh câu trả lời ScienceQA \\
+\texttt{scienceqa/score\_sqa.py} & Chấm theo các cột của Bảng 7 bài báo \\
+\texttt{textvqa/ocr\_precompute.py} & Chạy EasyOCR, lưu từ và khung chữ \\
+\texttt{textvqa/ocr\_layout.py} & Lọc từ, gom dòng, gán vị trí \\
+\texttt{textvqa/prompts.py} & Tạo bốn loại prompt \\
+\texttt{textvqa/run\_textvqa\_v1.py} & Sinh câu trả lời TextVQA \\
+\texttt{textvqa/compare\_textvqa.py} & So sánh các điều kiện, khoảng tin cậy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Đề xuất: prompt OCR có thông tin bố cục}\label{sec:proposal}
+% [Opt2.1]
+\subsubsection{Hạn chế cần giải quyết}
+LLaVA đọc chữ nhỏ trong ảnh chưa tốt. Trong phần hạn chế, tác giả nêu ví dụ ảnh tủ lạnh: để nhận ra nhãn hiệu sữa chua, mô hình phải xử lý được ảnh có độ phân giải cao. Tác giả cũng nhận xét rằng đôi khi LLaVA nhìn ảnh như một ``túi các mảnh ảnh'' (\emph{bag of patches}), tức là không nắm được quan hệ giữa các phần của ảnh~\cite{llava}.
+
+Một nguyên nhân là kích thước đầu vào. Checkpoint nhóm dùng đưa cạnh ngắn của ảnh về 336 pixel, cắt lấy phần giữa, rồi chia thành 576 ô \(14\times14\). Ở Hình~\ref{fig:examples}(a), chữ ``Peckham'' cao 20 pixel trong ảnh \(1024\times683\), nên sau khi thu nhỏ chỉ còn khoảng 10 pixel, nhỏ hơn một ô. Khi được hỏi tên ở bên phải, \texttt{baseline} trả lời sai là ``Brockley''.
+
+Có thể bù phần chữ bị mất bằng cách đưa các từ OCR vào prompt, như LLaVA-1.5 đã làm với Rosetta~\cite{llava15}. Tuy nhiên, cách đó nối các từ thành một danh sách phẳng, nên mất thông tin về vị trí và về việc từ nào thuộc cùng một dòng. Đề xuất của nhóm nhằm giữ lại thông tin này.
+% [Opt2.2]
+\subsubsection{Giả thuyết}
+Nhóm đặt ra hai giả thuyết:
+\begin{itemize}
+\item \textbf{H1:} Thêm chữ OCR vào prompt giúp mô hình trả lời đúng hơn so với chỉ có câu hỏi, vì OCR đọc ảnh gốc chưa bị thu nhỏ.
+\item \textbf{H2:} Với cùng các từ OCR, trình bày theo dòng, theo thứ tự đọc và kèm vị trí giúp mô hình trả lời đúng hơn so với danh sách phẳng, vì mô hình có thể nối từ chỉ vị trí trong câu hỏi với đúng dòng chữ.
+\end{itemize}
+H1 dựa trên ý tưởng đã có của LLaVA-1.5. H2 là phần đóng góp của nhóm.
+% [Opt2.3]
+\subsubsection{Thuật toán}
+Phương pháp chỉ thay đổi prompt, không huấn luyện lại mô hình. EasyOCR~\cite{easyocr} chạy một lần trên mỗi ảnh gốc và cho biết nội dung, độ tin cậy, khung chữ của từng từ. Sau đó, \texttt{ocr\_layout.py} xử lý qua bốn bước:
+\begin{enumerate}
+\item \textbf{Lọc từ.} Bỏ các từ có độ tin cậy dưới 0,3, vì chữ đọc sai có thể làm mô hình trả lời sai. Phần OCR được giới hạn ở 1.200 token (ước lượng theo số byte), ưu tiên giữ từ có độ tin cậy cao. Lý do là ngữ cảnh của mô hình chỉ có 2.048 token, trong đó ảnh đã chiếm 576.
+\item \textbf{Gom hàng.} Xét các từ từ trên xuống. Một từ được xếp vào hàng có tâm gần nhất theo chiều dọc nếu độ lệch tâm không quá \(0{,}5\min(h, h_r)\), với \(h\) là chiều cao của từ và \(h_r\) là chiều cao trung vị của hàng; nếu không thì mở hàng mới. Dùng chiều cao \emph{nhỏ hơn} để một chữ rất to không kéo chữ nhỏ bên cạnh vào cùng hàng.
+\item \textbf{Tách dòng.} Trong mỗi hàng, sắp xếp từ từ trái sang phải và tách tại khoảng trống rộng hơn 1,5 lần chiều cao của từ cao hơn trong hai từ kề nhau. Nhờ vậy, chữ trên các vật thể đặt cạnh nhau không bị ghép thành một dòng.
+\item \textbf{Gán vị trí.} Gọi \((x, y)\) là tâm của dòng trong ảnh \(W\times H\). Nhãn là ô thứ \(\lfloor 3x/W\rfloor\) theo chiều ngang (\emph{left, center, right}) và \(\lfloor 3y/H\rfloor\) theo chiều dọc (\emph{top, middle, bottom}). Nhóm dùng lời thay cho tọa độ số, vì câu hỏi cũng diễn đạt vị trí bằng lời.
+\end{enumerate}
+Mỗi dòng được ghi thành \texttt{- [vị trí] nội dung} trong prompt. Nếu không còn từ nào, prompt ghi \texttt{none}. Các ngưỡng được cố định trước khi chạy trên tập val.
+
+Bảng~\ref{tab:conditions} liệt kê bốn điều kiện so sánh. Vì \texttt{easyocr\_flat} và \texttt{layout\_ocr} dùng cùng các từ, hiệu của chúng đo riêng ảnh hưởng của bố cục (H2).
+\begin{table}[!t]
+\centering
+\caption{Bốn điều kiện prompt; mô hình và câu hỏi giữ nguyên}
+\label{tab:conditions}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Điều kiện} & \textbf{OCR} & \textbf{Định dạng} & \textbf{Nguồn} \\
+\midrule
+\texttt{baseline} & Không & Chỉ câu hỏi & LLaVA \\
+\texttt{rosetta\_ocr} & Rosetta & Danh sách phẳng & LLaVA-1.5 \\
+\texttt{easyocr\_flat} & EasyOCR & Danh sách phẳng & Ablation \\
+\texttt{layout\_ocr} & EasyOCR & Dòng + vị trí & \textbf{Nhóm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+Dưới đây là prompt \texttt{layout\_ocr} thật cho Hình~\ref{fig:examples}(a):
+% [src] python3 textvqa/show_prompts.py 39363
+{\footnotesize
+\begin{verbatim}
+what is the last name on the right?
+Reference OCR token:
+- [middle-left] Blackheath
+- [middle-center] Brockley
+- [middle-center] Lee
+- [middle-right] Peckham
+- [bottom-center] Completely London
+Answer the question using a single
+word or phrase.
+\end{verbatim}
+}
+Bốn cái tên nằm cùng hàng nhưng cách xa nhau, nên bước 3 tách chúng thành bốn dòng. Nhờ nhãn \texttt{[middle-right]}, mô hình trả lời đúng là ``Peckham''.
+
+%======================================================================
+\section{Thiết lập thí nghiệm}\label{sec:setup}
+\subsection{Thiết lập trong bài báo}
+% [§3.2.5]
+\todo{Dữ liệu: CC-595K, LLaVA-Instruct-158K, LLaVA-Bench, ScienceQA. Siêu tham số: epoch, learning rate, batch size mỗi giai đoạn. Phần cứng: 8\(\times\)A100. Kiểm tra lại từng số trong bài báo.}
+\subsection{Dữ liệu của nhóm và chống rò rỉ}
+% [§3.3.3, §3.3.4]
+\todo{ScienceQA~\cite{scienceqa} (của bài báo): test 4.241 câu; nhóm chạy cột SOC, 889 câu. TextVQA~\cite{textvqa} (\textbf{dữ liệu mới}): val 5.000 câu, cả bốn điều kiện chạy trên đủ 5.000 câu.}
+\todo{Vai trò train / val / test. 50 câu train dùng để kiểm tra và chốt prompt, quy tắc chấm; val chỉ để đánh giá; nhãn test của TextVQA không công khai. Nguồn và cách chuẩn bị dữ liệu.}
+\subsection{Thước đo}
+% [§3.2.4, §3.3.3]
+\textbf{Thước đo của bài báo.} Với LLaVA-Bench, tác giả dùng \emph{điểm tương đối} do GPT-4 chấm. GPT-4 chỉ nhận văn bản được cho câu hỏi và mô tả ảnh bằng chữ để viết câu trả lời tham chiếu; sau đó GPT-4 chấm câu trả lời tham chiếu và câu trả lời của mô hình trên thang 1--10 theo mức độ hữu ích, liên quan, chính xác và chi tiết~\cite{llava}. Điểm tương đối cho biết điểm của mô hình bằng bao nhiêu phần trăm điểm của câu tham chiếu. Thước đo này hợp với câu trả lời tự do, vốn không có một đáp án duy nhất, nhưng phụ thuộc vào GPT-4. Với ScienceQA, thước đo là accuracy, tức tỉ lệ câu chọn đúng đáp án. Cách này phù hợp vì mỗi câu trắc nghiệm chỉ có một đáp án đúng. Nhóm cũng dùng accuracy khi tái hiện; câu trả lời không rút được lựa chọn bị tính là sai.
+
+\textbf{VQA accuracy.} Với TextVQA, nhóm dùng thước đo chuẩn của bộ dữ liệu này~\cite{vqa,textvqa}. Mỗi câu hỏi có câu trả lời của 10 người. Gọi \(a\) là câu trả lời của mô hình và \(a_j\) là câu trả lời của người thứ \(j\):
+\begin{equation}
+\mathrm{Acc}(a) = \frac{1}{10}\sum_{i=1}^{10}\min\left(1,\ \frac{\left|\{j \neq i : a_j = a\}\right|}{3}\right)
+\label{eq:vqa}
+\end{equation}
+Công thức lần lượt bỏ ra một người, chấm với 9 người còn lại, rồi lấy trung bình 10 lần. Kết quả là câu trả lời trùng với 1, 2, 3 người được lần lượt 0,3; 0,6; 0,9 điểm, và trùng với từ 4 người trở lên được 1 điểm. Nhờ vậy, thước đo chấp nhận việc nhiều người có thể trả lời khác nhau. Trước khi so khớp, cả hai bên được chuẩn hóa: đổi về chữ thường, bỏ mạo từ, xử lý dấu câu và đổi số viết bằng chữ thành chữ số. Điểm báo cáo là trung bình trên mọi câu hỏi, nhân với 100.
+
+\textbf{Rút câu trả lời ngắn.} LLaVA v1 thường trả lời cả câu, trong khi VQA accuracy chỉ cho điểm khi khớp chính xác. Vì vậy nhóm rút phần trả lời trước khi chấm: lấy \emph{yes/no} ở đầu câu; nếu không có thì lấy phần trong ngoặc kép; nếu không có thì lấy phần sau động từ (``The plane is numbered 34.'' \(\to\) ``34''). Quy tắc được viết dựa trên 50 câu train, áp dụng giống nhau cho mọi điều kiện, và cho ra thước đo chính. Nhóm vẫn báo cáo điểm của câu trả lời gốc.
+
+\textbf{Thước đo phụ: contains.} Thước đo này cũng dùng công thức~\eqref{eq:vqa}, nhưng tính là trùng khi câu trả lời của người chấm xuất hiện nguyên từ trong câu trả lời gốc của mô hình. Nó không phạt việc trả lời cả câu và không phụ thuộc vào quy tắc rút ngắn. Nhược điểm là câu càng dài hoặc chép càng nhiều chữ OCR thì càng dễ được điểm. Vì vậy nhóm chỉ báo cáo nó bên cạnh VQA accuracy, không dùng để thay thế.
+\subsection{Môi trường và khác biệt so với bài báo}
+% [§3.3.1, §3.3.5]
+% [src] outputs/v1/textvqa_env.txt, textvqa_gpu.txt; origin/scienceqa-repro:outputs/ML-Lab-3-scienceqa-SOC/
+\subsubsection{ScienceQA}
+Với ScienceQA, nhóm chạy suy luận checkpoint \texttt{llava-lcs558k-scienceqa-vicuna-13b-v1.3} trên Google Colab GPU NVIDIA L4 ở độ chính xác 4-bit và dùng giải mã tham lam. Checkpoint này được xây dựng từ LCS-558K ở giai đoạn 1, thay cho CC-595K của cấu hình trong bài báo, rồi tinh chỉnh trên ScienceQA ở giai đoạn 2 (đây là cấu hình checkpoint được công bố bởi nhóm tác giả, cấu hình gốc đã ngừng hỗ trợ checkpoint). Nhóm chỉ đánh giá các subject SOC và LAN, không chạy toàn bộ các subject của tập. Thiết lập này khác so với GPU A100 và độ chính xác 16-bit của nhóm tác giả do giới hạn về tài nguyên.
+
+\subsubsection{TextVQA}
+Với TextVQA, nhóm dùng checkpoint \texttt{llava-v1-0719-336px-lora-merge-vicuna-13b-v1.3}, chạy ở độ chính xác 4-bit trên 2 GPU T4 trên Kaggle. Checkpoint này dùng LCS-558K ở giai đoạn 1 và Instruct-80K ở giai đoạn 2, khác với CC-595K và LLaVA-Instruct-158K được nêu trong cấu hình bài báo. Mô hình sinh câu trả lời bằng giải mã tham lam, giới hạn tối đa 64 token. Thiết lập này khác so với GPU A100 và độ chính xác 16-bit của nhóm tác giả do giới hạn về tài nguyên.
+\todo{Giải thích vì sao dùng checkpoint này và 4-bit. Phiên bản thư viện: PyTorch, transformers 4.37.2, bitsandbytes, EasyOCR.}
+\subsection{Phương pháp so sánh thống kê}
+% [Opt2.4]
+\todo{Giải mã tham lam nên chạy lại không đổi. Thay vào đó dùng bootstrap theo \emph{ảnh}~\cite{bootstrap}, khoảng tin cậy 95\%, và chênh lệch theo cặp. Khoảng không chứa 0 \(\Rightarrow\) khác biệt có ý nghĩa.}
+
+%======================================================================
+\section{Kết quả và thảo luận}\label{sec:results}
+\subsection{Kết quả của bài báo}
+% [§3.2.6]
+\todo{LLaVA-Bench: COCO 85,1\%, In-the-Wild 67,3\%. ScienceQA 90,92\% (kèm GPT-4: 92,53\%). So với đối chứng, ablation chính, điểm mạnh, hạn chế, vấn đề mở.}
+
+\subsection{Tái hiện trên ScienceQA}
+% [§3.3.4] [src] origin/scienceqa-repro:outputs/ML-Lab-3-scienceqa-SOC/scienceqa_score_4bit.txt
+\begin{table}[!t]
+\centering
+\caption{Accuracy (\%) trên ScienceQA, nhóm SOC (889 câu)}
+\label{tab:sqa}
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Nguồn} & \textbf{SOC} \\
+\midrule
+Bài báo gốc & 95,95 \\
+Dự đoán công bố của tác giả, checkpoint này & 95,05 \\
+Nhóm (4-bit, tham lam) & 94,38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Trên subject SOC gồm 889 câu, mô hình của nhóm đạt accuracy 94,38\%. Bảng~\ref{tab:sqa} đặt kết quả này cạnh mức 95,05\% được tác giả công bố cho checkpoint và mức 95,95\% trong số liệu được công bố của bài báo~\cite{llava}.
+
+Chênh lệch của nhóm là 0,67\% so với kết quả checkpoint của tác giả và 1,57\% so với kết quả trong bài báo. Tuy nhiên, đây không phải phép so sánh trong điều kiện hoàn toàn giống nhau: bài báo huấn luyện mô hình trên 8 GPU A100, còn nhóm không huấn luyện lại mà suy luận checkpoint trên L4 ở 4-bit. Lượng tử hóa có thể làm thay đổi đầu ra, nhưng chưa có đối chứng cùng checkpoint và pipeline ở độ chính xác đầy đủ để xác định mức ảnh hưởng của nó. Khác biệt về checkpoint, tiền xử lý, phiên bản thư viện, giải mã tham lam và quy trình chấm điểm cũng có thể góp phần; vì vậy không thể quy chênh lệch trực tiếp cho riêng GPU L4 hay chế độ 4-bit.
+\todo{Giải thích chênh lệch: checkpoint phát hành lại, 4-bit, giải mã tham lam. Chỉ SOC chạy đủ nên chỉ SOC so được với bài báo. Vì sao không tái hiện LLaVA-Bench (cần GPT-4 làm giám khảo).}
+
+\subsection{Đánh giá trên dữ liệu mới: TextVQA}
+% [§3.3.4] [src] outputs/v1/textvqa_v1_results.csv
+\begin{table}[!t]
+\centering
+\caption{LLaVA v1 trên TextVQA val, chỉ câu hỏi (5.000 câu)}
+\label{tab:tvqa}
+\footnotesize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{VQA acc.} & \textbf{VQA acc. (gốc)} & \textbf{Contains} & \textbf{Số từ TB} \\
+\midrule
+30,23 & 16,64 & 37,97 & 5,1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Kết quả trên TextVQA \textbf{không so sánh trực tiếp được} với ScienceQA hay LLaVA-Bench vì khác dữ liệu, thước đo và giao thức.
+Điểm thấp có hai nguyên nhân. Thứ nhất là \textbf{định dạng}: chỉ 38,4\% câu trả lời dài không quá ba từ, nên riêng việc rút câu trả lời ngắn đã nâng điểm từ 16,64 lên 30,23. Thứ hai là \textbf{nội dung}: kể cả với thước đo contains, vốn không phạt câu dài, mô hình cũng chỉ đạt 37,97.
+
+\subsection{So sánh bốn điều kiện}\label{sec:main}
+% [Opt2.4, Opt2.5] KẾT QUẢ CHÍNH + điểm cộng.
+% [src] python3 textvqa/compare_textvqa.py --questions outputs/ocr_improve/textvqa_v1_val_layout_ocr.jsonl --rule short_answer
+%         baseline=outputs/v1/textvqa_v1_val.jsonl <điều kiện>=outputs/ocr_improve/textvqa_v1_val_<điều kiện>.jsonl
+\begin{table}[!t]
+\centering
+\caption{Bốn điều kiện trên 5.000 câu TextVQA val, kèm khoảng tin cậy 95\%}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Điều kiện} & \textbf{VQA acc. [95\%]} & \textbf{Gốc} & \textbf{Contains} & \textbf{Giây} \\
+\midrule
+\texttt{baseline} & 30,23 [28,89; 31,48] & 16,64 & 37,97 & 2,36 \\
+\texttt{rosetta\_ocr} & \textbf{38,93} [37,64; 40,31] & 21,96 & \textbf{49,83} & 2,28 \\
+\texttt{easyocr\_flat} & 35,93 [34,61; 37,26] & \textbf{22,04} & 45,05 & 2,21 \\
+\texttt{layout\_ocr} (nhóm) & 34,09 [32,78; 35,47] & 18,24 & 44,21 & 2,30 \\
+\bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\scriptsize VQA acc.: sau khi rút câu trả lời ngắn. Gốc: VQA accuracy của câu trả lời gốc. Giây: thời gian sinh mỗi câu, chưa gồm OCR.}
+\end{tabular}
+\end{table}
+\begin{table}[!t]
+\centering
+\caption{Chênh lệch theo cặp (điểm), kèm khoảng tin cậy 95\%}
+\label{tab:diff}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{So sánh} & \textbf{VQA accuracy} & \textbf{Contains} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Toàn bộ cải tiến}} \\
+\texttt{layout\_ocr} \(-\) \texttt{baseline} & +3,87 [+2,67; +5,04] & +6,24 [+4,92; +7,52] \\
+\multicolumn{3}{@{}l}{\emph{Thêm chữ OCR (H1)}} \\
+\texttt{rosetta\_ocr} \(-\) \texttt{baseline} & +8,70 [+7,51; +9,91] & +11,86 [+10,55; +13,16] \\
+\texttt{easyocr\_flat} \(-\) \texttt{baseline} & +5,70 [+4,59; +6,76] & +7,08 [+5,87; +8,25] \\
+\multicolumn{3}{@{}l}{\emph{Bộ OCR}} \\
+\texttt{easyocr\_flat} \(-\) \texttt{rosetta\_ocr} & \(-\)3,00 [\(-\)4,11; \(-\)2,01] & \(-\)4,78 [\(-\)5,96; \(-\)3,67] \\
+\multicolumn{3}{@{}l}{\textbf{\emph{Bố cục (H2)}}} \\
+\texttt{layout\_ocr} \(-\) \texttt{easyocr\_flat} & \(-\)1,83 [\(-\)2,68; \(-\)0,97] & \(-\)0,85 [\(-\)1,72; +0,02] \\
+\multicolumn{3}{@{}l}{\emph{So với cách của LLaVA-1.5}} \\
+\texttt{layout\_ocr} \(-\) \texttt{rosetta\_ocr} & \(-\)4,84 [\(-\)6,04; \(-\)3,70] & \(-\)5,62 [\(-\)6,86; \(-\)4,42] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{H1 được ủng hộ: chữ OCR giúp mô hình.} Cả ba điều kiện có OCR đều hơn \texttt{baseline} (Bảng~\ref{tab:main}, \ref{tab:diff}). Đề xuất của nhóm tăng VQA accuracy từ 30,23 lên 34,09 (+3,87 điểm), và khoảng tin cậy không chứa 0.
+
+\textbf{H2 không được ủng hộ: bố cục không giúp thêm.} Với cùng các từ của EasyOCR, thêm thứ tự đọc và vị trí làm VQA accuracy giảm 1,83 điểm. Mức giảm 0,85 điểm theo contains thì chưa rõ ràng vì khoảng tin cậy chứa 0. Vậy phần cải thiện so với \texttt{baseline} đến từ chữ OCR, không phải từ bố cục. Thí nghiệm thay đổi cùng lúc việc gom dòng, thứ tự đọc và nhãn vị trí, nên không biết thành phần nào gây giảm.
+
+\textbf{Vì sao kém \texttt{rosetta\_ocr}?} Nhóm chấm thước đo contains trên chính phần chữ OCR trong prompt, tức là đo mức độ đáp án có sẵn trong đó. Rosetta đạt 48,2, còn EasyOCR dạng phẳng chỉ đạt 32,9. EasyOCR cung cấp ít đáp án hơn, và bố cục không thể bù cho chữ bị thiếu hoặc đọc sai.
+
+\textbf{Vì sao bố cục không giúp?} Bảng~\ref{tab:spatial} chia câu hỏi theo việc có chứa từ chỉ vị trí (\emph{top, bottom, left, right, corner, middle, center, upper, lower}) hay không. Chỉ 12\% câu hỏi có từ như vậy. Ở nhóm này bố cục không cho khác biệt rõ ràng; ở nhóm còn lại nó làm giảm 2,15 điểm. Ngoài ra, \texttt{layout\_ocr} khiến mô hình trả lời dài hơn: 42,4\% câu trả lời không quá ba từ, so với 49,0\% của \texttt{easyocr\_flat}. VQA accuracy phạt câu dài, điều này phù hợp với việc mức giảm theo contains nhỏ hơn. Đây là các giải thích có thể, chưa được kiểm chứng riêng.
+\begin{table}[!t]
+\centering
+\caption{VQA accuracy theo loại câu hỏi}
+\label{tab:spatial}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+& \textbf{Có từ vị trí} & \textbf{Không có} \\
+\midrule
+Số câu hỏi & 619 & 4.381 \\
+\texttt{baseline} & 20,4 & 31,6 \\
+\texttt{rosetta\_ocr} & 30,3 & 40,2 \\
+\texttt{easyocr\_flat} & 24,9 & 37,5 \\
+\texttt{layout\_ocr} & 25,3 & 35,3 \\
+\midrule
+\texttt{layout} \(-\) \texttt{flat} & +0,45 [\(-\)1,77; +2,69] & \(-\)2,15 [\(-\)3,09; \(-\)1,32] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Chi phí.} EasyOCR mất trung bình 0,52 giây mỗi ảnh trên T4 và chỉ cần chạy một lần. Prompt văn bản dài trung bình 140 token, so với 63 của \texttt{baseline} và 104 của \texttt{easyocr\_flat}. Thời gian sinh câu trả lời gần như không đổi (2,2--2,4 giây).
+
+\subsection{Ví dụ và phân tích lỗi}
+% [§3.3.3]
+% [src] python3 textvqa/show_answers.py 39363 37003; python3 textvqa/show_prompts.py <question_id>
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering\footnotesize
+\includegraphics[height=5cm]{figures/demo_peckham.jpg}\\[4pt]
+\textbf{(a) Thành công}\\
+\emph{What is the last name on the right?}\\
+Đáp án: \textbf{peckham}\\[4pt]
+\begin{tabular}{@{}lp{0.5\linewidth}r@{}}
+\toprule
+\textbf{Điều kiện} & \textbf{Câu trả lời đã rút gọn} & \textbf{Điểm} \\
+\midrule
+\texttt{baseline} & Brockley & 0 \\
+\texttt{rosetta\_ocr} & Blackheath & 0 \\
+\texttt{easyocr\_flat} & Blackheath & 0 \\
+\texttt{layout\_ocr} & \textbf{Peckham} & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering\footnotesize
+\includegraphics[height=5cm]{figures/demo_cocacola.jpg}\\[4pt]
+\textbf{(b) Thất bại}\\
+\emph{What do the largest printed words say?}\\
+Đáp án: \textbf{coca cola}\\[4pt]
+\begin{tabular}{@{}lp{0.5\linewidth}r@{}}
+\toprule
+\textbf{Điều kiện} & \textbf{Câu trả lời đã rút gọn} & \textbf{Điểm} \\
+\midrule
+\texttt{baseline} & \textbf{Coca-Cola} & \textbf{1} \\
+\texttt{rosetta\_ocr} & CocaCola & 0,3 \\
+\texttt{easyocr\_flat} & \textbf{COCA-COLA} & \textbf{1} \\
+\texttt{layout\_ocr} & REAL 450 zero enode\_ +a\# 89 & 0 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Một ví dụ thành công và một ví dụ thất bại của \texttt{layout\_ocr} (ảnh từ TextVQA val). Điểm là VQA accuracy của câu hỏi đó.}
+\label{fig:examples}
+\end{figure*}
+Hình~\ref{fig:examples} minh họa một trường hợp thành công và một trường hợp thất bại. Ở ảnh (a), EasyOCR đọc đúng cả bốn tên. Danh sách phẳng không cho biết tên nào nằm bên phải, nên mô hình chọn Blackheath; với dòng \texttt{[middle-right] Peckham}, mô hình trả lời đúng. Ở ảnh (b), EasyOCR bỏ sót logo Coca-Cola và chỉ đọc được vài mảnh chữ nhỏ (\texttt{(REAL}, \texttt{450}, \texttt{zero}, \texttt{enode\_}, \texttt{+a\#}, \texttt{89}). Với cùng các mảnh chữ này, \texttt{easyocr\_flat} vẫn trả lời theo ảnh, còn \texttt{layout\_ocr} chép lại chúng. Như vậy bố cục có ích khi OCR đọc đúng và câu hỏi cần vị trí, nhưng có thể gây hại khi OCR thiếu đáp án.
+
+Bảng~\ref{tab:cases} nêu bốn ví dụ được chọn để minh họa, không phải mẫu ngẫu nhiên. Ở hai ví dụ đầu, nhãn \texttt{[middle-right]} nằm ngay cạnh đáp án và mô hình chọn đúng từ theo vị trí được hỏi. Ở hai ví dụ sau, bố cục gây hại: mô hình chép lại chữ OCR đọc sai thay vì dùng phần nó tự nhìn thấy, hoặc bỏ qua đáp án có sẵn trong danh sách. Trên toàn bộ 5.000 câu, 44,2\% bị 0 điểm ở cả bốn điều kiện.
+\begin{table}[!t]
+\centering
+\caption{Ví dụ: cùng các từ OCR, khác cách trình bày}
+\label{tab:cases}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\columnwidth}>{\raggedright\arraybackslash}p{0.17\columnwidth}>{\raggedright\arraybackslash}p{0.2\columnwidth}>{\raggedright\arraybackslash}p{0.22\columnwidth}@{}}
+\toprule
+\textbf{Câu hỏi} & \textbf{Đáp án} & \texttt{easyocr\_flat} & \texttt{layout\_ocr} \\
+\midrule
+What is the last name on the right? & peckham & Blackheath & \textbf{Peckham} \\
+What brand is the bottle furthest to the right on the table? & coke & Pepsi & \textbf{Coke} \\
+\midrule
+What do the largest printed words say? & coca cola & \textbf{COCA-COLA} & REAL 450 zero enode\_ +a\# 89 \\
+Who is the author? & francescan\-tonio pescatore & \textbf{Francescan\-tonio Pescatore} & Tornio \\
+\bottomrule
+\end{tabular}
+\end{table}
+% [src] question_id: 39363, 37635, 37003, 34936
+\todo{Phân loại lỗi: OCR đọc sai; chọn nhầm chữ; suy luận sai; đúng nhưng sai định dạng.}
+
+\subsection{Hạn chế và hướng phát triển}
+% [Opt2.6]
+% [src] origin/scienceqa-repro:outputs/ML-Lab-3-scienceqa-{SOC,LAN}/scienceqa_score_4bit.txt; outputs/ocr_improve/ocr_val.jsonl
+\textbf{Phạm vi tái hiện.} Do giới hạn GPU, nhóm chạy mô hình ở 4-bit và chỉ đánh giá hai subject SOC (889 câu) và LAN (1.100 câu), tức 46,9\% tập test ScienceQA. Subject NAT (2.252 câu) chưa được chạy, nên nhóm không có số so sánh được với mức trung bình 90,92\% của bài báo. Ngoài ra, chỉ 44 câu LAN có ảnh, nên kết quả LAN chủ yếu phản ánh khả năng ngôn ngữ. Nhóm cũng chưa chạy ở độ chính xác đầy đủ để đo riêng ảnh hưởng của lượng tử hóa.
+
+\textbf{Phụ thuộc vào OCR.} Phương pháp chỉ tốt khi OCR đọc được đáp án. Sau khi lọc theo độ tin cậy 0,3, EasyOCR không còn từ nào ở 336 trên 3.166 ảnh (470 câu hỏi); khi đó prompt chỉ ghi \texttt{none}. Ngưỡng này loại 45\% số từ đọc được, trong đó có thể có từ đúng. Prompt không báo cho mô hình biết từ nào kém tin cậy, nên mô hình có thể chép lại chữ sai như ở Hình~\ref{fig:examples}(b).
+
+\textbf{Cách biểu diễn bố cục.} Lưới \(3\times3\) khá thô: nhiều dòng có thể nhận cùng một nhãn, và nhãn không cho biết cỡ chữ. Vị trí được tính trên ảnh gốc, trong khi bộ tiền xử lý của CLIP cắt lấy phần giữa ảnh, nên khoảng 17\% số từ trong prompt nằm ngoài vùng mô hình nhìn thấy. Các ngưỡng chưa được khảo sát, và mô hình chưa được huấn luyện với định dạng này.
+
+\textbf{Thiết kế thí nghiệm.} \texttt{layout\_ocr} thay đổi cùng lúc cách gom dòng, thứ tự đọc và nhãn vị trí, nên chưa biết thành phần nào làm giảm điểm. Nhóm chỉ thử một mô hình trên một tập dữ liệu. VQA accuracy phụ thuộc vào quy tắc rút câu trả lời ngắn, còn contains lại ưu ái câu dài. Khoảng tin cậy bootstrap chỉ phản ánh sai số do chọn mẫu ảnh, không phản ánh việc đổi mô hình hay cách viết prompt.
+
+\textbf{Đánh đổi.} So với \texttt{baseline}, phương pháp tăng 3,87 điểm mà không cần huấn luyện, nhưng cần thêm một bước OCR và prompt dài hơn. Nó cũng làm giảm điểm ở 460 câu, trong khi tăng điểm ở 679 câu.
+
+\textbf{Hướng phát triển.} Nhóm đề xuất các thí nghiệm sau:
+\begin{itemize}
+\item Áp dụng bố cục cho chữ của Rosetta, để kiểm tra H2 khi OCR tốt hơn. Việc này cần tọa độ của từng từ Rosetta.
+\item Tách riêng gom dòng, thứ tự đọc và nhãn vị trí thành các điều kiện độc lập.
+\item Chỉ thêm nhãn vị trí khi câu hỏi có từ chỉ vị trí, và chọn ngưỡng trên một tập con lớn hơn của train.
+\item Ghi độ tin cậy và cỡ chữ vào prompt, để giảm việc chép lại chữ sai.
+\item Fine-tune với prompt OCR hoặc tăng độ phân giải ảnh; chạy nốt NAT ở 16-bit để hoàn thiện phần tái hiện.
+\end{itemize}
+
+%======================================================================
+\section{Kết luận}\label{sec:concl}
+% [§4]
+\todo{Một đoạn: học được gì từ LLaVA; tái hiện được đến đâu; H1 và H2 được ủng hộ hay không. Không nêu kết luận chưa có trong Mục~\ref{sec:results}.}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+%======================================================================
+\clearpage
+\onecolumn
+\appendix
+% [src] outputs/textvqa_baseline.jsonl, outputs/textvqa_rosetta_ocr.jsonl
+
+\end{document}
